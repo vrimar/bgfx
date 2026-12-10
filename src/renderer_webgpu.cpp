@@ -1717,6 +1717,8 @@ WGPU_IMPORT
 
 		void shutdown()
 		{
+			cancelPendingReads();
+
 			preReset();
 
 			invalidateBindGroupCache();
@@ -1926,7 +1928,59 @@ WGPU_IMPORT
 			uint32_t texelSize;
 			char* filePath;
 			TextureFormat::Enum format;
+			uint32_t* completion = NULL;
+			uint32_t srcOffset = 0;
+			bool cancelled = false;
+			ReadTexture* prev = NULL;
+			ReadTexture* next = NULL;
 		};
+
+		static inline ReadTexture* s_pendingReads = NULL;
+
+		static void unlinkPendingRead(ReadTexture& _readTexture)
+		{
+			if (NULL != _readTexture.prev)
+			{
+				_readTexture.prev->next = _readTexture.next;
+			}
+			else
+			{
+				s_pendingReads = _readTexture.next;
+			}
+
+			if (NULL != _readTexture.next)
+			{
+				_readTexture.next->prev = _readTexture.prev;
+			}
+		}
+
+		static void failRead(ReadTexture& _readTexture)
+		{
+			completeRead(_readTexture.completion, ReadCompletion::Failed);
+
+			if (NULL != _readTexture.filePath)
+			{
+				bx::freePtr(_readTexture.data);
+				bx::freePtr(_readTexture.filePath);
+				_readTexture.filePath = NULL;
+			}
+		}
+
+		static void cancelPendingReads()
+		{
+			while (NULL != s_pendingReads)
+			{
+				ReadTexture& readTexture = *s_pendingReads;
+				unlinkPendingRead(readTexture);
+
+				failRead(readTexture);
+				readTexture.cancelled = true;
+
+				// Releasing the buffer can run the callback, which frees the record.
+				WGPUBuffer buffer = readTexture.buffer;
+				wgpuRelease(buffer);
+			}
+		}
 
 		static void interleaveDepthStencil(const ReadTexture& _readTexture, const void* _src)
 		{
@@ -1972,10 +2026,22 @@ WGPU_IMPORT
 		{
 			ReadTexture& readTexture = *(ReadTexture*)_userdata1;
 
+			if (readTexture.cancelled)
+			{
+				bx::deletePtr(&readTexture);
+				return;
+			}
+
+			if (NULL == _userdata2)
+			{
+				unlinkPendingRead(readTexture);
+			}
+
 			if (WGPUMapAsyncStatus_Success != _status)
 			{
 				BX_TRACE("readTexture: map failed %d.", _status);
 				trace(_message);
+				completeRead(readTexture.completion, ReadCompletion::Failed);
 			}
 			else
 			{
@@ -1993,7 +2059,7 @@ WGPU_IMPORT
 				{
 					bx::gather(
 						  readTexture.data
-						, result
+						, (const uint8_t*)result + readTexture.srcOffset
 						, readTexture.pitch
 						, readTexture.dataPitch
 						, readTexture.height
@@ -2001,6 +2067,8 @@ WGPU_IMPORT
 				}
 
 				WGPU_CHECK(wgpuBufferUnmap(readTexture.buffer) );
+
+				completeRead(readTexture.completion, ReadCompletion::Done);
 
 				if (NULL != readTexture.filePath)
 				{
@@ -2081,10 +2149,25 @@ WGPU_IMPORT
 					.completed = false,
 				};
 
-				waitForFuture(fwi);
+				if (WGPUWaitStatus_Success != waitForFuture(fwi) )
+				{
+					failRead(readTexture);
+					wgpuRelease(readTexture.buffer);
+				}
 			}
 			else
 			{
+				// A read cancelled at shutdown is freed by a callback that can fire after it.
+				ReadTexture* readTexture = BX_NEW_PTR(bx::getDefaultAllocatorBlk(), ReadTexture)(_readTexture);
+				readTexture->next = s_pendingReads;
+
+				if (NULL != s_pendingReads)
+				{
+					s_pendingReads->prev = readTexture;
+				}
+
+				s_pendingReads = readTexture;
+
 				WGPU_CHECK(wgpuBufferMapAsync(
 					  _readTexture.buffer
 					, WGPUMapMode_Read
@@ -2094,15 +2177,21 @@ WGPU_IMPORT
 						.nextInChain = NULL,
 						.mode        = WGPUCallbackMode_AllowSpontaneous,
 						.callback    = readTextureCb,
-						.userdata1   = BX_NEW_PTR(g_allocatorBlk, ReadTexture)(_readTexture),
+						.userdata1   = readTexture,
 						.userdata2   = NULL,
 					}) );
 			}
 		}
 
-		void readTexture(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip) override
+		ReadCompletion::Enum readTexture(TextureHandle _handle, void* _data, uint32_t _capacity, uint16_t _layer, uint8_t _mip, uint32_t* _completion) override
 		{
 			const TextureWGPU& texture = m_textures[_handle.idx];
+
+			if (!readFits(TextureFormat::Enum(texture.m_textureFormat), texture.m_width, texture.m_height, texture.m_numMips, _mip, _capacity)
+			||  WGPUTextureFormat_Depth24PlusStencil8 == texture.m_fmt)
+			{
+				return ReadCompletion::Failed;
+			}
 
 			const bimg::TextureFormat::Enum format = bimg::TextureFormat::Enum(texture.m_textureFormat);
 			const bimg::ImageBlockInfo& blockInfo = bimg::getBlockInfo(format);
@@ -2224,7 +2313,10 @@ WGPU_IMPORT
 				.texelSize     = blockInfo.blockSize,
 				.filePath      = NULL,
 				.format        = TextureFormat::Count,
+				.completion    = _completion,
 			});
+
+			return ReadCompletion::Pending;
 		}
 
 		BufferWGPU& getBuffer(Handle _handle)
@@ -2237,9 +2329,12 @@ WGPU_IMPORT
 			return m_vertexBuffers[_handle.idx];
 		}
 
-		void readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size) override
+		ReadCompletion::Enum readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size, uint32_t* _completion) override
 		{
 			const BufferWGPU& buffer = getBuffer(_handle);
+
+			const uint32_t begin    = _offset & ~UINT32_C(3);
+			const uint32_t copySize = bx::alignUp(_offset + _size, 4) - begin;
 
 			WGPUBufferDescriptor readBufferDesc =
 			{
@@ -2249,22 +2344,22 @@ WGPU_IMPORT
 					| WGPUBufferUsage_MapRead
 					| WGPUBufferUsage_CopyDst
 					,
-				.size = _size,
+				.size = copySize,
 				.mappedAtCreation = false,
 			};
 
 			WGPUBuffer readBufferDst = WGPU_CHECK(wgpuDeviceCreateBuffer(m_device, &readBufferDesc) );
 
-			m_cmd.copyBufferToBuffer(buffer.m_buffer, _offset, readBufferDst, 0, _size);
+			m_cmd.copyBufferToBuffer(buffer.m_buffer, begin, readBufferDst, 0, copySize);
 
 			m_cmd.kick();
 
 			mapRead({
 				.buffer        = readBufferDst,
-				.size          = _size,
+				.size          = copySize,
 				.data          = _data,
 				.dataPitch     = _size,
-				.pitch         = _size,
+				.pitch         = copySize,
 				.height        = 1,
 				.width         = _size,
 				.stencilOffset = 0,
@@ -2272,7 +2367,11 @@ WGPU_IMPORT
 				.texelSize     = 1,
 				.filePath      = NULL,
 				.format        = TextureFormat::Count,
+				.completion    = _completion,
+				.srcOffset     = _offset - begin,
 			});
+
+			return ReadCompletion::Pending;
 		}
 
 		void resizeTexture(TextureHandle _handle, uint16_t _width, uint16_t _height, uint8_t _numMips, uint16_t _numLayers) override

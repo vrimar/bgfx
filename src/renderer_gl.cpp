@@ -3712,35 +3712,69 @@ namespace bgfx { namespace gl
 			return result;
 		}
 
-		void readTexture(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip) override
+		static bool readsInImageLayout(const TextureGL& _texture)
+		{
+			const bimg::TextureFormat::Enum format = bimg::TextureFormat::Enum(_texture.m_textureFormat);
+			if (!bimg::isDepth(format) )
+			{
+				return true;
+			}
+
+			uint32_t bytes = 0;
+			switch (_texture.m_type)
+			{
+			case GL_UNSIGNED_BYTE:                    bytes = 1; break;
+			case GL_UNSIGNED_SHORT:                   bytes = 2; break;
+			case GL_UNSIGNED_INT:
+			case GL_FLOAT:
+			case GL_UNSIGNED_INT_24_8:                bytes = 4; break;
+			case GL_FLOAT_32_UNSIGNED_INT_24_8_REV:   bytes = 8; break;
+			default:                                             break;
+			}
+
+			return bytes*8 == bimg::getBitsPerPixel(format);
+		}
+
+		ReadCompletion::Enum readTexture(TextureHandle _handle, void* _data, uint32_t _capacity, uint16_t _layer, uint8_t _mip, uint32_t* /*_completion*/) override
 		{
 			const TextureGL& texture = m_textures[_handle.idx];
 
 			const bimg::TextureFormat::Enum storageFormat   = bimg::TextureFormat::Enum(texture.m_textureFormat);
 			const bimg::TextureFormat::Enum requestedFormat = bimg::TextureFormat::Enum(texture.m_requestedFormat);
 
+			if (!readFits(TextureFormat::Enum(requestedFormat), texture.m_width, texture.m_height, texture.m_numMips, _mip, _capacity)
+			||  !readsInImageLayout(texture) )
+			{
+				return ReadCompletion::Failed;
+			}
+
 			if (storageFormat == requestedFormat)
 			{
-				readTextureStorage(_handle, _data, _layer, _mip);
-				return;
+				return readTextureStorage(_handle, _data, _layer, _mip);
 			}
 
 			if (!bimg::imageConvert(requestedFormat, storageFormat) )
 			{
 				BX_WARN(false, "Can't read back %s texture stored as %s.", bimg::getName(requestedFormat), bimg::getName(storageFormat) );
-				return;
+				return ReadCompletion::Failed;
 			}
 
 			const uint32_t mipWidth  = bx::max<uint32_t>(1, texture.m_width  >> _mip);
 			const uint32_t mipHeight = bx::max<uint32_t>(1, texture.m_height >> _mip);
 
 			void* temp = bx::allocPtr(g_allocatorBlk, mipWidth*mipHeight*bimg::getBitsPerPixel(storageFormat)/8);
-			readTextureStorage(_handle, temp, _layer, _mip);
-			bimg::imageConvert(g_allocator, _data, requestedFormat, temp, storageFormat, mipWidth, mipHeight, 1);
+			const ReadCompletion::Enum status = readTextureStorage(_handle, temp, _layer, _mip);
+
+			if (ReadCompletion::Done == status)
+			{
+				bimg::imageConvert(g_allocator, _data, requestedFormat, temp, storageFormat, mipWidth, mipHeight, 1);
+			}
+
 			bx::freePtr(temp);
+			return status;
 		}
 
-		void readTextureStorage(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip)
+		ReadCompletion::Enum readTextureStorage(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip)
 		{
 			if (m_readBackSupported)
 			{
@@ -3871,6 +3905,8 @@ namespace bgfx { namespace gl
 				{
 					convertD24S8FromGl(_data, mipWidth, mipHeight);
 				}
+
+				return ReadCompletion::Done;
 			}
 			else if (m_readBackFboSupported)
 			{
@@ -3882,10 +3918,15 @@ namespace bgfx { namespace gl
 				if (bimg::isCompressed(bimg::TextureFormat::Enum(texture.m_textureFormat) )
 				|| (color && 0 == (g_caps.formats[texture.m_textureFormat] & BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER) ) )
 				{
-					readTextureCopy(texture, _data, _layer, _mip);
+					return readTextureCopy(texture, _data, _layer, _mip)
+						? ReadCompletion::Done
+						: ReadCompletion::Failed
+						;
 				}
 				else if (color || isReadPixelsSupported(TextureFormat::Enum(texture.m_textureFormat) ) )
 				{
+					ReadCompletion::Enum status = ReadCompletion::Failed;
+
 					const uint32_t mipWidth  = bx::max<uint32_t>(1, texture.m_width  >> _mip);
 					const uint32_t mipHeight = bx::max<uint32_t>(1, texture.m_height >> _mip);
 
@@ -4024,13 +4065,19 @@ namespace bgfx { namespace gl
 						{
 							convertD24S8FromGl(_data, mipWidth, mipHeight);
 						}
+
+						status = ReadCompletion::Done;
 					}
 
 					frameBuffer.destroy();
 
 					GL_CHECK(glBindFramebuffer(GL_FRAMEBUFFER, m_currentFbo) );
+
+					return status;
 				}
 			}
+
+			return ReadCompletion::Failed;
 		}
 
 		GLuint getBufferId(Handle _handle) const
@@ -4043,12 +4090,12 @@ namespace bgfx { namespace gl
 			return m_vertexBuffers[_handle.idx].m_id;
 		}
 
-		void readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size) override
+		ReadCompletion::Enum readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size, uint32_t* /*_completion*/) override
 		{
 			if (NULL == glMapBufferRange)
 			{
 				bx::memSet(_data, 0, _size);
-				return;
+				return ReadCompletion::Failed;
 			}
 
 			if (NULL != glMemoryBarrier)
@@ -4071,6 +4118,11 @@ namespace bgfx { namespace gl
 			}
 
 			GL_CHECK(glBindBuffer(GL_COPY_READ_BUFFER, 0) );
+
+			return NULL != src
+				? ReadCompletion::Done
+				: ReadCompletion::Failed
+				;
 		}
 
 		void resizeTexture(TextureHandle _handle, uint16_t _width, uint16_t _height, uint8_t _numMips, uint16_t _numLayers) override

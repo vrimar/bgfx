@@ -170,12 +170,14 @@ namespace bgfx { namespace noop
 		{
 		}
 
-		void readTexture(TextureHandle /*_handle*/, void* /*_data*/, uint16_t /*_layer*/, uint8_t /*_mip*/) override
+		ReadCompletion::Enum readTexture(TextureHandle /*_handle*/, void* /*_data*/, uint32_t /*_capacity*/, uint16_t /*_layer*/, uint8_t /*_mip*/, uint32_t* /*_completion*/) override
 		{
+			return ReadCompletion::Failed;
 		}
 
-		void readBuffer(Handle /*_handle*/, void* /*_data*/, uint32_t /*_offset*/, uint32_t /*_size*/) override
+		ReadCompletion::Enum readBuffer(Handle /*_handle*/, void* /*_data*/, uint32_t /*_offset*/, uint32_t /*_size*/, uint32_t* /*_completion*/) override
 		{
+			return ReadCompletion::Failed;
 		}
 
 		void resizeTexture(TextureHandle /*_handle*/, uint16_t /*_width*/, uint16_t /*_height*/, uint8_t /*_numMips*/, uint16_t /*_numLayers*/) override

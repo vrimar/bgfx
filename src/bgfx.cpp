@@ -4595,13 +4595,19 @@ namespace bgfx
 					void* data;
 					_cmdbuf.read(data);
 
+					uint32_t capacity;
+					_cmdbuf.read(capacity);
+
 					uint16_t layer;
 					_cmdbuf.read(layer);
 
 					uint8_t mip;
 					_cmdbuf.read(mip);
 
-					m_renderCtx->readTexture(handle, data, layer, mip);
+					uint32_t* completion;
+					_cmdbuf.read(completion);
+
+					completeRead(completion, m_renderCtx->readTexture(handle, data, capacity, layer, mip, completion) );
 				}
 				break;
 
@@ -4621,7 +4627,10 @@ namespace bgfx
 					uint32_t size;
 					_cmdbuf.read(size);
 
-					m_renderCtx->readBuffer(handle, data, offset, size);
+					uint32_t* completion;
+					_cmdbuf.read(completion);
+
+					completeRead(completion, m_renderCtx->readBuffer(handle, data, offset, size, completion) );
 				}
 				break;
 
@@ -8517,3 +8526,4 @@ namespace bgfx
 } // namespace bgfx
 
 #include "bgfx.idl.inl"
+#include "bgfx_net.inl"

@@ -3331,15 +3331,23 @@ VK_IMPORT_DEVICE
 			m_textures[_handle.idx].clear(m_commandBuffer, _mip, _numMips, _layer, _numLayers);
 		}
 
-		void readTexture(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip) override
+		ReadCompletion::Enum readTexture(TextureHandle _handle, void* _data, uint32_t _capacity, uint16_t _layer, uint8_t _mip, uint32_t* /*_completion*/) override
 		{
 			TextureVK& texture = m_textures[_handle.idx];
+
+			if (!readFits(TextureFormat::Enum(texture.m_textureFormat), texture.m_width, texture.m_height, texture.m_numMips, _mip, _capacity) )
+			{
+				return ReadCompletion::Failed;
+			}
 
 			const uint32_t size = texture.m_readback.stagingSize(texture.m_aspectFlags, _mip);
 
 			DeviceMemoryAllocationVK stagingMemory;
 			VkBuffer stagingBuffer;
-			VK_CHECK(createReadbackBuffer(size, &stagingBuffer, &stagingMemory) );
+			if (VK_SUCCESS != createReadbackBuffer(size, &stagingBuffer, &stagingMemory) )
+			{
+				return ReadCompletion::Failed;
+			}
 
 			const bool texture3d = VK_IMAGE_VIEW_TYPE_3D == texture.m_type;
 
@@ -3355,10 +3363,15 @@ VK_IMPORT_DEVICE
 
 			kick(true);
 
-			texture.m_readback.readback(stagingMemory, _data, texture.m_aspectFlags, _mip);
+			const bool read = texture.m_readback.readback(stagingMemory, _data, texture.m_aspectFlags, _mip);
 
 			vkDestroy(stagingBuffer);
 			recycleMemory(stagingMemory);
+
+			return read
+				? ReadCompletion::Done
+				: ReadCompletion::Failed
+				;
 		}
 
 		BufferVK& getBuffer(Handle _handle)
@@ -3371,13 +3384,16 @@ VK_IMPORT_DEVICE
 			return m_vertexBuffers[_handle.idx];
 		}
 
-		void readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size) override
+		ReadCompletion::Enum readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size, uint32_t* /*_completion*/) override
 		{
 			const BufferVK& buffer = getBuffer(_handle);
 
 			DeviceMemoryAllocationVK stagingMemory;
 			VkBuffer stagingBuffer;
-			VK_CHECK(createReadbackBuffer(_size, &stagingBuffer, &stagingMemory) );
+			if (VK_SUCCESS != createReadbackBuffer(_size, &stagingBuffer, &stagingMemory) )
+			{
+				return ReadCompletion::Failed;
+			}
 
 			setMemoryBarrier(
 				  m_commandBuffer
@@ -3394,12 +3410,21 @@ VK_IMPORT_DEVICE
 			kick(true);
 
 			void* dst = NULL;
-			VK_CHECK(mapMemory(stagingMemory, _size, &dst) );
-			bx::memCopy(_data, dst, _size);
-			unmapMemory(stagingMemory);
+			const bool mapped = VK_SUCCESS == mapMemory(stagingMemory, _size, &dst);
+
+			if (mapped)
+			{
+				bx::memCopy(_data, dst, _size);
+				unmapMemory(stagingMemory);
+			}
 
 			vkDestroy(stagingBuffer);
 			recycleMemory(stagingMemory);
+
+			return mapped
+				? ReadCompletion::Done
+				: ReadCompletion::Failed
+				;
 		}
 
 		void resizeTexture(TextureHandle _handle, uint16_t _width, uint16_t _height, uint8_t _numMips, uint16_t _numLayers) override
@@ -8922,13 +8947,13 @@ VK_DESTROY
 		}
 	}
 
-	void ReadbackVK::readback(const DeviceMemoryAllocationVK& _memory, void* _data, VkImageAspectFlags _aspect, uint8_t _mip) const
+	bool ReadbackVK::readback(const DeviceMemoryAllocationVK& _memory, void* _data, VkImageAspectFlags _aspect, uint8_t _mip) const
 	{
 		BGFX_PROFILER_SCOPE("ReadbackVK::readback", kColorResource);
 
 		if (m_image == VK_NULL_HANDLE)
 		{
-			return;
+			return false;
 		}
 
 		const uint32_t mipHeight = bx::max(1, m_height >> _mip);
@@ -8938,7 +8963,10 @@ VK_DESTROY
 		const uint32_t numRows = (mipHeight + blockInfo.blockHeight - 1) / blockInfo.blockHeight;
 
 		const uint8_t* src;
-		VK_CHECK(s_renderVK->mapMemory(_memory, VK_WHOLE_SIZE, (void**)&src) );
+		if (VK_SUCCESS != s_renderVK->mapMemory(_memory, VK_WHOLE_SIZE, (void**)&src) )
+		{
+			return false;
+		}
 
 		if (isDepthStencilAspect(_aspect, m_format) )
 		{
@@ -8962,6 +8990,8 @@ VK_DESTROY
 		}
 
 		s_renderVK->unmapMemory(_memory);
+
+		return true;
 	}
 
 	VkResult TextureVK::create(VkCommandBuffer _commandBuffer, uint32_t _width, uint32_t _height, uint64_t _flags, VkFormat _format)

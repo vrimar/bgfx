@@ -179,6 +179,8 @@ namespace bgfx
 
 } // namespace bgfx
 
+#include "bgfx_net_p.h"
+
 #if BX_PLATFORM_ANDROID
 #	include <android/native_window.h>
 #endif // BX_PLATFORM_*
@@ -5962,8 +5964,9 @@ namespace bgfx
 		virtual void* createTexture(TextureHandle _handle, const Memory* _mem, uint64_t _flags, uint8_t _skip, uint64_t _external) = 0;
 		virtual void updateTexture(TextureHandle _handle, uint8_t _side, uint8_t _mip, const Rect& _rect, uint16_t _z, uint16_t _depth, uint16_t _pitch, const Memory* _mem) = 0;
 		virtual void clearTexture(TextureHandle _handle, uint8_t _mip, uint8_t _numMips, uint16_t _layer, uint16_t _numLayers) = 0;
-		virtual void readTexture(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip) = 0;
-		virtual void readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size) = 0;
+		// Pending: the renderer stores the result in _completion itself.
+		virtual ReadCompletion::Enum readTexture(TextureHandle _handle, void* _data, uint32_t _capacity, uint16_t _layer, uint8_t _mip, uint32_t* _completion) = 0;
+		virtual ReadCompletion::Enum readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size, uint32_t* _completion) = 0;
 		virtual void resizeTexture(TextureHandle _handle, uint16_t _width, uint16_t _height, uint8_t _numMips, uint16_t _numLayers) = 0;
 		virtual uintptr_t getInternal(TextureHandle _handle) = 0;
 		virtual void destroyTexture(TextureHandle _handle) = 0;
@@ -8030,15 +8033,29 @@ namespace bgfx
 				return BGFX_INVALID_HANDLE;
 			}
 
+			const uint8_t startLod = bx::min<uint8_t>(_skip, imageContainer.m_numMips-1);
+
+			bimg::TextureInfo created;
+			bimg::imageGetSize(
+				  &created
+				, uint16_t(imageContainer.m_width >>startLod)
+				, uint16_t(imageContainer.m_height>>startLod)
+				, uint16_t(imageContainer.m_depth >>startLod)
+				, imageContainer.m_cubeMap
+				, 1 < imageContainer.m_numMips
+				, imageContainer.m_numLayers
+				, imageContainer.m_format
+				);
+
 			TextureRef& ref = m_textureRef.alloc(handle.idx);
 			ref.init(
 				  _ratio
-				, uint16_t(imageContainer.m_width)
-				, uint16_t(imageContainer.m_height)
-				, uint16_t(imageContainer.m_depth)
+				, created.width
+				, created.height
+				, created.depth
 				, _info->format
 				, _info->storageSize
-				, imageContainer.m_numMips
+				, bx::min<uint8_t>(imageContainer.m_numMips-startLod, created.numMips)
 				, imageContainer.m_numLayers
 				, 0 != (g_caps.supported & BGFX_CAPS_TEXTURE_DIRECT_ACCESS)
 				, _immutable
@@ -8129,8 +8146,10 @@ namespace bgfx
 			CommandBuffer& cmdbuf = getCommandBuffer(CommandBuffer::ReadTexture);
 			cmdbuf.write(_handle);
 			cmdbuf.write(_data);
+			cmdbuf.write(UINT32_MAX);
 			cmdbuf.write(_layer);
 			cmdbuf.write(_mip);
+			cmdbuf.write<uint32_t*>(NULL);
 			return m_submit->m_frameNum + 2;
 		}
 
@@ -8236,6 +8255,7 @@ namespace bgfx
 				cmdbuf.write(_data);
 				cmdbuf.write(ref.m_offset + _offset);
 				cmdbuf.write(size);
+				cmdbuf.write<uint32_t*>(NULL);
 			}
 
 			return m_submit->m_frameNum + 2;

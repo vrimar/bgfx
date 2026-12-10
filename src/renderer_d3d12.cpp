@@ -2776,9 +2776,14 @@ namespace bgfx { namespace d3d12
 				;
 		}
 
-		void readTexture(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip) override
+		ReadCompletion::Enum readTexture(TextureHandle _handle, void* _data, uint32_t _capacity, uint16_t _layer, uint8_t _mip, uint32_t* /*_completion*/) override
 		{
 			TextureD3D12& texture = m_textures[_handle.idx];
+
+			if (!readFits(TextureFormat::Enum(texture.m_textureFormat), texture.m_width, texture.m_height, texture.m_numMips, _mip, _capacity) )
+			{
+				return ReadCompletion::Failed;
+			}
 
 			const bool     texture3d   = TextureD3D12::Texture3D == texture.m_type;
 			const uint32_t subresource = _mip + (texture3d ? 0 : _layer*texture.m_numMips);
@@ -2787,8 +2792,7 @@ namespace bgfx { namespace d3d12
 
 			if (hasStencilPlane(TextureFormat::Enum(texture.m_textureFormat) ) )
 			{
-				readTexturePlanar(texture, desc, subresource, _data, _mip);
-				return;
+				return readTexturePlanar(texture, desc, subresource, _data, _mip);
 			}
 
 			D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout;
@@ -2813,7 +2817,7 @@ namespace bgfx { namespace d3d12
 				BX_TRACE("readTexture: failed to create readback buffer, device removed reason 0x%08x."
 					, uint32_t(m_device->GetDeviceRemovedReason() )
 					);
-				return;
+				return ReadCompletion::Failed;
 			}
 
 			const uint32_t srcWidth  = bx::max(1u, texture.m_width >>_mip);
@@ -2877,6 +2881,11 @@ namespace bgfx { namespace d3d12
 			}
 
 			DX_RELEASE(readback, 0);
+
+			return SUCCEEDED(hr)
+				? ReadCompletion::Done
+				: ReadCompletion::Failed
+				;
 		}
 
 		struct ReadDepthD3D12
@@ -2929,7 +2938,7 @@ namespace bgfx { namespace d3d12
 			}
 		}
 
-		void readTexturePlanar(TextureD3D12& _texture, const D3D12_RESOURCE_DESC& _desc, uint32_t _subresource, void* _data, uint8_t _mip)
+		ReadCompletion::Enum readTexturePlanar(TextureD3D12& _texture, const D3D12_RESOURCE_DESC& _desc, uint32_t _subresource, void* _data, uint8_t _mip)
 		{
 			const uint32_t numSubresourcesPerPlane = _texture.m_numMips * _desc.DepthOrArraySize;
 
@@ -2966,7 +2975,7 @@ namespace bgfx { namespace d3d12
 				BX_TRACE("readTexturePlanar: failed to create readback buffer, device removed reason 0x%08x."
 					, uint32_t(m_device->GetDeviceRemovedReason() )
 					);
-				return;
+				return ReadCompletion::Failed;
 			}
 
 			const uint32_t srcWidth  = bx::max(1u, _texture.m_width >>_mip);
@@ -3029,6 +3038,11 @@ namespace bgfx { namespace d3d12
 			}
 
 			DX_RELEASE(readback, 0);
+
+			return SUCCEEDED(hr)
+				? ReadCompletion::Done
+				: ReadCompletion::Failed
+				;
 		}
 
 		BufferD3D12& getBuffer(Handle _handle)
@@ -3041,7 +3055,7 @@ namespace bgfx { namespace d3d12
 			return m_vertexBuffers[_handle.idx];
 		}
 
-		void readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size) override
+		ReadCompletion::Enum readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size, uint32_t* /*_completion*/) override
 		{
 			BufferD3D12& buffer = getBuffer(_handle);
 
@@ -3052,7 +3066,7 @@ namespace bgfx { namespace d3d12
 				BX_TRACE("readBuffer: failed to create readback buffer, device removed reason 0x%08x."
 					, uint32_t(m_device->GetDeviceRemovedReason() )
 					);
-				return;
+				return ReadCompletion::Failed;
 			}
 
 			const D3D12_RESOURCE_STATES state = buffer.setState(m_commandList, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -3082,6 +3096,11 @@ namespace bgfx { namespace d3d12
 			}
 
 			DX_RELEASE(readback, 0);
+
+			return SUCCEEDED(hr)
+				? ReadCompletion::Done
+				: ReadCompletion::Failed
+				;
 		}
 
 		void resizeTexture(TextureHandle _handle, uint16_t _width, uint16_t _height, uint8_t _numMips, uint16_t _numLayers) override

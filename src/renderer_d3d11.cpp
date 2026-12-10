@@ -1920,9 +1920,14 @@ namespace bgfx { namespace d3d11
 			m_textures[_handle.idx].clear(_mip, _numMips, _layer, _numLayers);
 		}
 
-		void readTexture(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip) override
+		ReadCompletion::Enum readTexture(TextureHandle _handle, void* _data, uint32_t _capacity, uint16_t _layer, uint8_t _mip, uint32_t* /*_completion*/) override
 		{
 			const TextureD3D11& texture = m_textures[_handle.idx];
+
+			if (!readFits(TextureFormat::Enum(texture.m_textureFormat), texture.m_width, texture.m_height, texture.m_numMips, _mip, _capacity) )
+			{
+				return ReadCompletion::Failed;
+			}
 			const bool     texture3d   = TextureD3D11::Texture3D == texture.m_type;
 			const uint32_t subresource = _mip + (texture3d ? 0 : _layer*texture.m_numMips);
 
@@ -1940,7 +1945,7 @@ namespace bgfx { namespace d3d11
 					, uint32_t(m_device->GetDeviceRemovedReason() )
 					);
 					handleDeviceLost(hr);
-				return;
+				return ReadCompletion::Failed;
 			}
 
 			uint32_t srcWidth  = bx::max(1, texture.m_width >>_mip);
@@ -1976,6 +1981,8 @@ namespace bgfx { namespace d3d11
 			}
 
 			m_deviceCtx->Unmap(texture.m_staging, subresource);
+
+			return ReadCompletion::Done;
 		}
 
 		BufferD3D11& getBuffer(Handle _handle)
@@ -1988,7 +1995,7 @@ namespace bgfx { namespace d3d11
 			return m_vertexBuffers[_handle.idx];
 		}
 
-		void readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size) override
+		ReadCompletion::Enum readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size, uint32_t* /*_completion*/) override
 		{
 			const BufferD3D11& buffer = getBuffer(_handle);
 
@@ -1999,7 +2006,14 @@ namespace bgfx { namespace d3d11
 			desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
 
 			ID3D11Buffer* staging = NULL;
-			DX_CHECK(m_device->CreateBuffer(&desc, NULL, &staging) );
+			const HRESULT createHr = m_device->CreateBuffer(&desc, NULL, &staging);
+
+			if (FAILED(createHr) )
+			{
+				BX_TRACE("readBuffer: CreateBuffer failed 0x%08x.", uint32_t(createHr) );
+				handleDeviceLost(createHr);
+				return ReadCompletion::Failed;
+			}
 
 			D3D11_BOX box;
 			box.left   = _offset;
@@ -2028,6 +2042,11 @@ namespace bgfx { namespace d3d11
 			}
 
 			DX_RELEASE(staging, 0);
+
+			return SUCCEEDED(hr)
+				? ReadCompletion::Done
+				: ReadCompletion::Failed
+				;
 		}
 
 		void resizeTexture(TextureHandle _handle, uint16_t _width, uint16_t _height, uint8_t _numMips, uint16_t _numLayers) override

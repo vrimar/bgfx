@@ -1594,7 +1594,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 			}
 		}
 
-		void readTextureDepth(const TextureMtl& _texture, void* _data, uint16_t _layer, uint8_t _mip)
+		ReadCompletion::Enum readTextureDepth(const TextureMtl& _texture, void* _data, uint16_t _layer, uint8_t _mip)
 		{
 			const TextureFormat::Enum format = TextureFormat::Enum(_texture.m_textureFormat);
 
@@ -1623,6 +1623,11 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 			const uint32_t stencilSize  = stencilPitch*srcHeight;
 
 			MTL::Buffer* staging = m_device->newBuffer(depthSize + stencilSize, MTL::ResourceStorageModeShared);
+
+			if (NULL == staging)
+			{
+				return ReadCompletion::Failed;
+			}
 
 			MTL::BlitCommandEncoder* bce = getBlitCommandEncoder();
 
@@ -1691,20 +1696,24 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 			parallelFor(srcHeight, 64, readDepthRows, &read);
 
 			staging->release();
+
+			return ReadCompletion::Done;
 		}
 
-		void readTexture(TextureHandle _handle, void* _data, uint16_t _layer, uint8_t _mip) override
+		ReadCompletion::Enum readTexture(TextureHandle _handle, void* _data, uint32_t _capacity, uint16_t _layer, uint8_t _mip, uint32_t* /*_completion*/) override
 		{
 			const TextureMtl& texture = m_textures[_handle.idx];
 
-			BX_ASSERT(_mip<texture.m_numMips,"Invalid mip: %d num mips:",_mip,texture.m_numMips);
+			if (!readFits(TextureFormat::Enum(texture.m_textureFormat), texture.m_width, texture.m_height, texture.m_numMips, _mip, _capacity) )
+			{
+				return ReadCompletion::Failed;
+			}
 
 			const TextureFormat::Enum format = TextureFormat::Enum(texture.m_textureFormat);
 
 			if (bimg::isDepth(bimg::TextureFormat::Enum(format) ) )
 			{
-				readTextureDepth(texture, _data, _layer, _mip);
-				return;
+				return readTextureDepth(texture, _data, _layer, _mip);
 			}
 
 			const bool     texture3d = TextureMtl::Texture3D == texture.m_type;
@@ -1739,6 +1748,8 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 			MTL::Region region(0, 0, zz, srcWidth, srcHeight, 1);
 
 			texture.m_ptr->getBytes(_data, bytesPerRow, bytesPerImage, region, _mip, slice);
+
+			return ReadCompletion::Done;
 		}
 
 		BufferMtl& getBuffer(Handle _handle)
@@ -1751,7 +1762,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 			return m_vertexBuffers[_handle.idx];
 		}
 
-		void readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size) override
+		ReadCompletion::Enum readBuffer(Handle _handle, void* _data, uint32_t _offset, uint32_t _size, uint32_t* /*_completion*/) override
 		{
 			BufferMtl& buffer = getBuffer(_handle);
 
@@ -1770,6 +1781,8 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 			m_commandBuffer = NULL;
 
 			bx::memCopy(_data, (const uint8_t*)buffer.m_ptr->contents() + _offset, _size);
+
+			return ReadCompletion::Done;
 		}
 
 		void resizeTexture(TextureHandle _handle, uint16_t _width, uint16_t _height, uint8_t _numMips, uint16_t _numLayers) override

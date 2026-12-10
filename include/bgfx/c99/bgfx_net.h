@@ -1,0 +1,57 @@
+#ifndef BGFX_NET_H_HEADER_GUARD
+#define BGFX_NET_H_HEADER_GUARD
+
+#include "bgfx.h"
+
+#define BGFX_NET_READ_PENDING UINT32_C(0)
+#define BGFX_NET_READ_DONE    UINT32_C(1)
+#define BGFX_NET_READ_FAILED  UINT32_C(2)
+
+/**
+ * Read back one whole mip of one layer, cube face or 3D slice, with every
+ * precondition checked in release builds.
+ *
+ * Refused, returning 0 and queueing nothing, when the handle isn't live, the
+ * texture wasn't created with `BGFX_TEXTURE_READ_BACK`, the mip or layer is
+ * out of range, the region doesn't cover the whole mip, or `_capacity` is
+ * smaller than the mip in either the requested or the stored format.
+ *
+ * @param[in] _src Texture region; `z` selects the layer, cube face or slice.
+ * @param[out] _data Destination, at least `_capacity` bytes.
+ * @param[in] _capacity Size of `_data` in bytes.
+ * @param[out] _completion Set to `BGFX_NET_READ_PENDING` when queued, then to
+ *   `BGFX_NET_READ_DONE` once `_data` holds the result, or to
+ *   `BGFX_NET_READ_FAILED` when the backend couldn't read it or bgfx shut
+ *   down first. Nothing writes `_data` or `_completion` after shutdown.
+ *
+ * @returns Frame number at which the read is due, or 0 when refused.
+ */
+BGFX_C_API uint32_t bgfx_net_read_texture(const bgfx_texture_region_t* _src, void* _data, uint32_t _capacity, uint32_t* _completion);
+
+/**
+ * Read back a buffer region, with every precondition checked in release builds.
+ *
+ * Refused, returning 0 and queueing nothing, when the handle isn't live, the
+ * buffer wasn't created with a `BGFX_BUFFER_COMPUTE_*` flag or
+ * `BGFX_BUFFER_DRAW_INDIRECT`, `offset` is past its end, or `_capacity` is
+ * smaller than the bytes read. A `size` past the end is truncated.
+ *
+ * @param[in] _src Buffer region; a `size` of 0 reads to the end of the buffer.
+ * @param[out] _data Destination, at least `_capacity` bytes.
+ * @param[in] _capacity Size of `_data` in bytes.
+ * @param[out] _completion As for `bgfx_net_read_texture`.
+ *
+ * @returns Frame number at which the read is due, or 0 when refused.
+ */
+BGFX_C_API uint32_t bgfx_net_read_buffer(const bgfx_buffer_region_t* _src, void* _data, uint32_t _capacity, uint32_t* _completion);
+
+/**
+ * Frame number at which work submitted now is due: what `bgfx_net_read_*`
+ * return for a read queued now, and when bgfx is done with a pointer passed
+ * to `bgfx_set_uniform_ref` now.
+ *
+ * @returns Due frame number, or 0 before init.
+ */
+BGFX_C_API uint32_t bgfx_net_due_frame(void);
+
+#endif // BGFX_NET_H_HEADER_GUARD
