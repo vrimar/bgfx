@@ -3,6 +3,8 @@
 
 namespace bgfx
 {
+	void release(const Memory* _mem);
+
 	struct ReadCompletion
 	{
 		enum Enum : uint32_t
@@ -37,6 +39,36 @@ namespace bgfx
 		return _mip < _numMips
 			&& calcReadSize(_format, bx::max<uint32_t>(1, _width >> _mip), bx::max<uint32_t>(1, _height >> _mip) ) <= _capacity
 			;
+	}
+
+	inline bool releaseShortTextureMemory(const Memory* _mem, uint64_t _storageSize, const char* _func)
+	{
+		if (NULL == _mem)
+		{
+			return false;
+		}
+
+		BX_ASSERT(_storageSize == _mem->size
+			, "%s: Texture storage size doesn't match passed memory size (storage size: %" PRIu64 ", memory size: %d)"
+			, _func
+			, _storageSize
+			, _mem->size
+			);
+
+		if (_mem->size >= _storageSize)
+		{
+			return false;
+		}
+
+		BX_TRACE("%s: Texture memory (%d bytes) is smaller than its storage (%" PRIu64 " bytes); texture not created."
+			, _func
+			, _mem->size
+			, _storageSize
+			);
+		BX_UNUSED(_func);
+		release(_mem);
+
+		return true;
 	}
 
 } // namespace bgfx

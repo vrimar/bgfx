@@ -8740,10 +8740,10 @@ namespace bgfx
 			BGFX_CHECK_HANDLE("getTexture", m_frameBufferHandle, _handle);
 
 			const FrameBufferRef& fbr = m_frameBufferRef[_handle.idx];
-			if (!fbr.m_window)
+			if (!fbr.m_window
+			&&  _attachment < BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS)
 			{
-				const uint32_t attachment = bx::min<uint32_t>(_attachment, BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS);
-				return fbr.un.m_th[attachment];
+				return fbr.un.m_th[_attachment];
 			}
 
 			return BGFX_INVALID_HANDLE;

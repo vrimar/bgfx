@@ -6495,10 +6495,13 @@ namespace bgfx
 
 		BGFX_ERROR_CHECK(true
 			&& 0 < _num
+			&& _num <= BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS
 			, _err
 			, BGFX_ERROR_FRAME_BUFFER_VALIDATION
 			, "Invalid number of attachments."
-			, "Frame buffer must have at least one attachment."
+			, "Num attachments %d, max %d."
+			, _num
+			, BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS
 			);
 
 		uint8_t color = 0;
@@ -7052,7 +7055,7 @@ namespace bgfx
 		bimg::imageGetSize( (bimg::TextureInfo*)&_info, _width, _height, _depth, _cubeMap, _hasMips, _numLayers, bimg::TextureFormat::Enum(_format) );
 	}
 
-	static uint32_t calcTextureStorageSize(uint16_t _width, uint16_t _height, uint16_t _depth, bool _cubeMap, uint8_t _numMips, uint16_t _numLayers, TextureFormat::Enum _format)
+	static uint64_t calcTextureStorageSize(uint16_t _width, uint16_t _height, uint16_t _depth, bool _cubeMap, uint8_t _numMips, uint16_t _numLayers, TextureFormat::Enum _format)
 	{
 		uint64_t size = 0;
 
@@ -7070,7 +7073,7 @@ namespace bgfx
 				);
 		}
 
-		return uint32_t(size*_numLayers);
+		return size*_numLayers;
 	}
 
 	TextureHandle createTexture(const Memory* _mem, uint64_t _flags, uint8_t _skip, TextureInfo* _info)
@@ -7195,17 +7198,10 @@ namespace bgfx
 		const uint8_t numMips = calcNumMips(flags, _hasMips, _width, _height);
 		_numLayers = bx::max<uint16_t>(_numLayers, 1);
 
-		if (BX_ENABLED(BGFX_CONFIG_DEBUG)
-		&&  NULL != _mem
-		&&  0 == (flags & BGFX_TEXTURE_INTERNAL_VIDEO_DECODE_DST) )
+		if (0 == (flags & BGFX_TEXTURE_INTERNAL_VIDEO_DECODE_DST)
+		&&  releaseShortTextureMemory(_mem, calcTextureStorageSize(_width, _height, 1, false, numMips, _numLayers, _format), "createTexture2D") )
 		{
-			const uint32_t storageSize = calcTextureStorageSize(_width, _height, 1, false, numMips, _numLayers, _format);
-			BX_ASSERT(storageSize == _mem->size
-				, "createTexture2D: Texture storage size doesn't match passed memory size (storage size: %d, memory size: %d)"
-				, storageSize
-				, _mem->size
-				);
-			BX_UNUSED(storageSize);
+			return BGFX_INVALID_HANDLE;
 		}
 
 		uint32_t size = sizeof(uint32_t)+sizeof(TextureCreate);
@@ -7275,16 +7271,9 @@ namespace bgfx
 
 		const uint8_t numMips = calcNumMips(_flags, _hasMips, _width, _height, _depth);
 
-		if (BX_ENABLED(BGFX_CONFIG_DEBUG)
-		&&  NULL != _mem)
+		if (releaseShortTextureMemory(_mem, calcTextureStorageSize(_width, _height, _depth, false, numMips, 1, _format), "createTexture3D") )
 		{
-			const uint32_t storageSize = calcTextureStorageSize(_width, _height, _depth, false, numMips, 1, _format);
-			BX_ASSERT(storageSize == _mem->size
-				, "createTexture3D: Texture storage size doesn't match passed memory size (storage size: %d, memory size: %d)"
-				, storageSize
-				, _mem->size
-				);
-			BX_UNUSED(storageSize);
+			return BGFX_INVALID_HANDLE;
 		}
 
 		uint32_t size = sizeof(uint32_t)+sizeof(TextureCreate);
@@ -7333,16 +7322,9 @@ namespace bgfx
 		const uint8_t numMips = calcNumMips(_flags, _hasMips, _size, _size);
 		_numLayers = bx::max<uint16_t>(_numLayers, 1);
 
-		if (BX_ENABLED(BGFX_CONFIG_DEBUG)
-		&&  NULL != _mem)
+		if (releaseShortTextureMemory(_mem, calcTextureStorageSize(_size, _size, 1, true, numMips, _numLayers, _format), "createTextureCube") )
 		{
-			const uint32_t storageSize = calcTextureStorageSize(_size, _size, 1, true, numMips, _numLayers, _format);
-			BX_ASSERT(storageSize == _mem->size
-				, "createTextureCube: Texture storage size doesn't match passed memory size (storage size: %d, memory size: %d)"
-				, storageSize
-				, _mem->size
-				);
-			BX_UNUSED(storageSize);
+			return BGFX_INVALID_HANDLE;
 		}
 
 		uint32_t size = sizeof(uint32_t)+sizeof(TextureCreate);
@@ -7506,7 +7488,8 @@ namespace bgfx
 	{
 		Attachment attachment[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
 
-		for (uint8_t ii = 0; ii < _num; ++ii)
+		// _num is passed on unclamped: validation refuses it past the array.
+		for (uint8_t ii = 0, num = bx::min<uint8_t>(_num, BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS); ii < num; ++ii)
 		{
 			const TextureHandle handle = _handles[ii];
 			uint8_t flags = BGFX_ATTACHMENT_NONE;
