@@ -9052,6 +9052,8 @@ namespace bgfx
 
 		BGFX_API_FUNC(void setViewOrder(ViewId _id, uint16_t _num, const ViewId* _order) )
 		{
+			BGFX_MUTEX_SCOPE(m_resourceApiLock);
+
 			const uint32_t num = bx::min(_id + _num, BGFX_CONFIG_MAX_VIEWS) - _id;
 
 			for (uint32_t ii = 0; ii < num; ++ii)
@@ -9078,18 +9080,21 @@ namespace bgfx
 
 		BGFX_API_FUNC(void setViewUniform(ViewId _id, UniformHandle _handle, const void* _value, uint16_t _num) )
 		{
+			BGFX_MUTEX_SCOPE(m_resourceApiLock);
+
 			m_uniformCache.setViewUniform(_id, _handle, _value, _num);
 		}
 
 		BGFX_API_FUNC(void resetView(ViewId _id) )
 		{
+			BGFX_MUTEX_SCOPE(m_resourceApiLock);
+
 			View* view = m_view.find(_id);
 
 			if (NULL != view)
 			{
 				if (0 != view->m_nameIdx)
 				{
-					BGFX_MUTEX_SCOPE(m_resourceApiLock);
 					m_viewNames.free(view->m_nameIdx);
 				}
 
