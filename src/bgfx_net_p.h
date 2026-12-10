@@ -1,9 +1,68 @@
 #ifndef BGFX_NET_P_H_HEADER_GUARD
 #define BGFX_NET_P_H_HEADER_GUARD
 
+#define BGFX_NET_REFUSE(_code, _format, ...)                \
+	BX_MACRO_BLOCK_BEGIN                                    \
+		BX_TRACE(_format, ##__VA_ARGS__);                   \
+		bgfx::netRefuse(_code, "" _format, ##__VA_ARGS__);  \
+	BX_MACRO_BLOCK_END
+
+#define BGFX_NET_REFUSE_UNLESS(_condition, _code, _format, ...) \
+	BX_MACRO_BLOCK_BEGIN                                        \
+		if (!BX_IGNORE_C4127(_condition) )                      \
+		{                                                       \
+			BGFX_NET_REFUSE(_code, _format, ##__VA_ARGS__);     \
+		}                                                       \
+	BX_MACRO_BLOCK_END
+
 namespace bgfx
 {
 	void release(const Memory* _mem);
+
+	struct Refusal
+	{
+		enum Enum : uint32_t
+		{
+			Unspecified,
+			HandleLimit,
+			ShaderInvalid,
+			ShaderVersion,
+			ComputeUnsupported,
+			ProgramMismatch,
+			TextureDataInvalid,
+			TextureUnsupported,
+			TextureMemoryShort,
+			VideoUnsupported,
+			FrameBufferInvalid,
+			NameInvalid,
+			InitHeadlessSize,
+			InitRendererFailed,
+			HandleNotLive,
+			ReadNotReadable,
+			ReadOutOfRange,
+			ReadCapacity,
+		};
+	};
+
+	void netRefuse(Refusal::Enum _code, const char* _format, ...);
+
+	void netRefuse(const bx::Error& _err);
+
+	inline FrameBufferHandle netCreateOwningFrameBuffer(TextureHandle _texture)
+	{
+		if (!isValid(_texture) )
+		{
+			return BGFX_INVALID_HANDLE;
+		}
+
+		const FrameBufferHandle handle = createFrameBuffer(1, &_texture, true);
+		if (!isValid(handle) )
+		{
+			destroy(_texture);
+		}
+
+		return handle;
+	}
 
 	struct ReadCompletion
 	{
@@ -60,12 +119,11 @@ namespace bgfx
 			return false;
 		}
 
-		BX_TRACE("%s: Texture memory (%d bytes) is smaller than its storage (%" PRIu64 " bytes); texture not created."
+		BGFX_NET_REFUSE(Refusal::TextureMemoryShort, "%s: Texture memory (%d bytes) is smaller than its storage (%" PRIu64 " bytes); texture not created."
 			, _func
 			, _mem->size
 			, _storageSize
 			);
-		BX_UNUSED(_func);
 		release(_mem);
 
 		return true;

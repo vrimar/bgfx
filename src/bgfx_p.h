@@ -6364,7 +6364,7 @@ namespace bgfx
 
 			IndexBufferHandle handle = { m_indexBufferHandle.alloc() };
 
-			BX_WARN(isValid(handle), "Failed to allocate index buffer handle.");
+			BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate index buffer handle.");
 			if (isValid(handle) )
 			{
 				IndexBuffer& ib = m_indexBuffers.alloc(handle.idx);
@@ -6425,7 +6425,7 @@ namespace bgfx
 			layoutHandle = { m_layoutHandle.alloc() };
 			if (!isValid(layoutHandle) )
 			{
-				BX_TRACE("WARNING: Failed to allocate vertex layout handle (BGFX_CONFIG_MAX_VERTEX_LAYOUTS, max: %d).", BGFX_CONFIG_MAX_VERTEX_LAYOUTS);
+				BGFX_NET_REFUSE(Refusal::HandleLimit, "WARNING: Failed to allocate vertex layout handle (BGFX_CONFIG_MAX_VERTEX_LAYOUTS, max: %d).", BGFX_CONFIG_MAX_VERTEX_LAYOUTS);
 				return BGFX_INVALID_HANDLE;
 			}
 
@@ -6501,7 +6501,7 @@ namespace bgfx
 				return handle;
 			}
 
-			BX_TRACE("WARNING: Failed to allocate vertex buffer handle (BGFX_CONFIG_MAX_VERTEX_BUFFERS, max: %d).", BGFX_CONFIG_MAX_VERTEX_BUFFERS);
+			BGFX_NET_REFUSE(Refusal::HandleLimit, "WARNING: Failed to allocate vertex buffer handle (BGFX_CONFIG_MAX_VERTEX_BUFFERS, max: %d).", BGFX_CONFIG_MAX_VERTEX_BUFFERS);
 			release(_mem);
 
 			return BGFX_INVALID_HANDLE;
@@ -6556,7 +6556,7 @@ namespace bgfx
 				IndexBufferHandle indexBufferHandle = { m_indexBufferHandle.alloc() };
 				if (!isValid(indexBufferHandle) )
 				{
-					BX_TRACE("Failed to allocate index buffer handle.");
+					BGFX_NET_REFUSE(Refusal::HandleLimit, "Failed to allocate index buffer handle.");
 					return RangeAllocator::kInvalidBlock;
 				}
 
@@ -6583,7 +6583,7 @@ namespace bgfx
 			IndexBufferHandle indexBufferHandle = { m_indexBufferHandle.alloc() };
 			if (!isValid(indexBufferHandle) )
 			{
-				BX_TRACE("Failed to allocate index buffer handle.");
+				BGFX_NET_REFUSE(Refusal::HandleLimit, "Failed to allocate index buffer handle.");
 				return RangeAllocator::kInvalidBlock;
 			}
 
@@ -6608,7 +6608,7 @@ namespace bgfx
 			DynamicIndexBufferHandle handle = { m_dynamicIndexBufferHandle.alloc() };
 			if (!isValid(handle) )
 			{
-				BX_TRACE("Failed to allocate dynamic index buffer handle.");
+				BGFX_NET_REFUSE(Refusal::HandleLimit, "Failed to allocate dynamic index buffer handle.");
 				return handle;
 			}
 
@@ -6752,7 +6752,7 @@ namespace bgfx
 				VertexBufferHandle vertexBufferHandle = { m_vertexBufferHandle.alloc() };
 				if (!isValid(vertexBufferHandle) )
 				{
-					BX_TRACE("Failed to allocate dynamic vertex buffer handle.");
+					BGFX_NET_REFUSE(Refusal::HandleLimit, "Failed to allocate dynamic vertex buffer handle.");
 					return RangeAllocator::kInvalidBlock;
 				}
 
@@ -6781,7 +6781,7 @@ namespace bgfx
 
 			if (!isValid(vertexBufferHandle) )
 			{
-				BX_TRACE("WARNING: Failed to allocate vertex buffer handle (BGFX_CONFIG_MAX_VERTEX_BUFFERS, max: %d).", BGFX_CONFIG_MAX_VERTEX_BUFFERS);
+				BGFX_NET_REFUSE(Refusal::HandleLimit, "WARNING: Failed to allocate vertex buffer handle (BGFX_CONFIG_MAX_VERTEX_BUFFERS, max: %d).", BGFX_CONFIG_MAX_VERTEX_BUFFERS);
 				return RangeAllocator::kInvalidBlock;
 			}
 
@@ -6814,7 +6814,7 @@ namespace bgfx
 			DynamicVertexBufferHandle handle = { m_dynamicVertexBufferHandle.alloc() };
 			if (!isValid(handle) )
 			{
-				BX_TRACE("WARNING: Failed to allocate dynamic vertex buffer handle (BGFX_CONFIG_MAX_DYNAMIC_VERTEX_BUFFERS, max: %d).", BGFX_CONFIG_MAX_DYNAMIC_VERTEX_BUFFERS);
+				BGFX_NET_REFUSE(Refusal::HandleLimit, "WARNING: Failed to allocate dynamic vertex buffer handle (BGFX_CONFIG_MAX_DYNAMIC_VERTEX_BUFFERS, max: %d).", BGFX_CONFIG_MAX_DYNAMIC_VERTEX_BUFFERS);
 				return BGFX_INVALID_HANDLE;
 			}
 
@@ -7455,7 +7455,7 @@ namespace bgfx
 			BX_UNUSED(_num);
 			IndirectBufferHandle handle = { m_vertexBufferHandle.alloc() };
 
-			BX_WARN(isValid(handle), "Failed to allocate draw indirect buffer handle.");
+			BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate draw indirect buffer handle.");
 			if (isValid(handle) )
 			{
 				const uint32_t size  = _num * BGFX_CONFIG_DRAW_INDIRECT_STRIDE;
@@ -7499,14 +7499,14 @@ namespace bgfx
 
 			if (!err.isOk() )
 			{
-				BX_TRACE("Couldn't read shader signature!");
+				BGFX_NET_REFUSE(Refusal::ShaderInvalid, "Couldn't read shader signature!");
 				release(_mem);
 				return BGFX_INVALID_HANDLE;
 			}
 
 			if (!isShaderBin(magic) )
 			{
-				BX_TRACE("Invalid shader signature! %c%c%c%d."
+				BGFX_NET_REFUSE(Refusal::ShaderInvalid, "Invalid shader signature! %c%c%c%d."
 					, ( (uint8_t*)&magic)[0]
 					, ( (uint8_t*)&magic)[1]
 					, ( (uint8_t*)&magic)[2]
@@ -7519,14 +7519,14 @@ namespace bgfx
 			if (isShaderType(magic, 'C')
 			&&  0 == (g_caps.supported & BGFX_CAPS_COMPUTE) )
 			{
-				BX_TRACE("Creating compute shader but compute is not supported!");
+				BGFX_NET_REFUSE(Refusal::ComputeUnsupported, "Creating compute shader but compute is not supported!");
 				release(_mem);
 				return BGFX_INVALID_HANDLE;
 			}
 
 			if (isShaderVerLess(magic, 12) )
 			{
-				BX_TRACE("Unsupported shader binary version %d, expected 12 or newer. Recompile shaders with the matching shaderc."
+				BGFX_NET_REFUSE(Refusal::ShaderVersion, "Unsupported shader binary version %d, expected 12 or newer. Recompile shaders with the matching shaderc."
 					, uint8_t(magic>>24)
 					);
 				release(_mem);
@@ -7568,7 +7568,7 @@ namespace bgfx
 
 			if (!err.isOk() )
 			{
-				BX_TRACE("Corrupted shader binary!");
+				BGFX_NET_REFUSE(Refusal::ShaderInvalid, "Corrupted shader binary!");
 				release(_mem);
 				return BGFX_INVALID_HANDLE;
 			}
@@ -7577,7 +7577,7 @@ namespace bgfx
 
 			if (!isValid(handle) )
 			{
-				BX_TRACE("Failed to allocate shader handle.");
+				BGFX_NET_REFUSE(Refusal::HandleLimit, "Failed to allocate shader handle.");
 				release(_mem);
 				return BGFX_INVALID_HANDLE;
 			}
@@ -7819,7 +7819,7 @@ namespace bgfx
 				const ShaderRef& fsr = m_shaderRef[_fsh.idx];
 				if (vsr.m_hashOut != fsr.m_hashIn)
 				{
-					BX_TRACE("Vertex shader output doesn't match fragment shader input.");
+					BGFX_NET_REFUSE(Refusal::ProgramMismatch, "Vertex shader output doesn't match fragment shader input.");
 					return BGFX_INVALID_HANDLE;
 				}
 
@@ -7844,7 +7844,7 @@ namespace bgfx
 						if (uint8_t(TextureDimension::Count) != fsDim
 						&&  vsDim != fsDim)
 						{
-							BX_TRACE("Vertex and fragment shader declare different texture dimension for sampler '%s' (vsh %d, fsh %d)."
+							BGFX_NET_REFUSE(Refusal::ProgramMismatch, "Vertex and fragment shader declare different texture dimension for sampler '%s' (vsh %d, fsh %d)."
 								, m_uniformRef[vsr.m_samplerUniform[ii] ].m_name.getCPtr()
 								, vsDim
 								, fsDim
@@ -7856,7 +7856,7 @@ namespace bgfx
 
 				handle.idx = m_programHandle.alloc();
 
-				BX_WARN(isValid(handle), "Failed to allocate program handle.");
+				BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate program handle.");
 				if (isValid(handle) )
 				{
 					shaderIncRef(_vsh);
@@ -7909,7 +7909,7 @@ namespace bgfx
 			{
 				handle.idx = m_programHandle.alloc();
 
-				BX_WARN(isValid(handle), "Failed to allocate program handle.");
+				BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate program handle.");
 				if (isValid(handle) )
 				{
 					shaderIncRef(_vsh);
@@ -8004,6 +8004,7 @@ namespace bgfx
 					.cubeMap      = false,
 				};
 
+				BGFX_NET_REFUSE(Refusal::TextureDataInvalid, "Texture data can't be parsed.");
 				release(_mem);
 				return BGFX_INVALID_HANDLE;
 			}
@@ -8012,7 +8013,7 @@ namespace bgfx
 			_flags  = clampTextureMsaa(_info->format, _flags);
 
 			TextureHandle handle = { m_textureHandle.alloc() };
-			BX_WARN(isValid(handle), "Failed to allocate texture handle.");
+			BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate texture handle.");
 
 			if (!isValid(handle) )
 			{
@@ -8477,11 +8478,12 @@ namespace bgfx
 
 			if (!err.isOk() )
 			{
+				netRefuse(err);
 				return BGFX_INVALID_HANDLE;
 			}
 
 			FrameBufferHandle handle = { m_frameBufferHandle.alloc() };
-			BX_WARN(isValid(handle), "Failed to allocate frame buffer handle.");
+			BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate frame buffer handle.");
 
 			if (isValid(handle) )
 			{
@@ -8674,7 +8676,7 @@ namespace bgfx
 			checkSwapChainDepth(_desc);
 
 			FrameBufferHandle handle = { m_frameBufferHandle.alloc() };
-			BX_WARN(isValid(handle), "Failed to allocate frame buffer handle.");
+			BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate frame buffer handle.");
 
 			if (isValid(handle) )
 			{
@@ -8789,6 +8791,7 @@ namespace bgfx
 
 				if (!err.isOk() )
 				{
+					netRefuse(err);
 					return BGFX_INVALID_HANDLE;
 				}
 			}
@@ -8840,7 +8843,7 @@ namespace bgfx
 
 			if (!isValid(handle) )
 			{
-				BX_TRACE("Failed to allocate uniform handle.");
+				BGFX_NET_REFUSE(Refusal::HandleLimit, "Failed to allocate uniform handle.");
 				return BGFX_INVALID_HANDLE;
 			}
 
@@ -8910,6 +8913,7 @@ namespace bgfx
 			BGFX_MUTEX_SCOPE(m_resourceApiLock);
 
 			OcclusionQueryHandle handle = { m_occlusionQueryHandle.alloc() };
+			BGFX_NET_REFUSE_UNLESS(isValid(handle), Refusal::HandleLimit, "Failed to allocate occlusion query handle.");
 			if (isValid(handle) )
 			{
 				m_submit->m_occlusion[handle.idx] = INT32_MIN;

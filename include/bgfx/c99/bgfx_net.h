@@ -7,6 +7,25 @@
 #define BGFX_NET_READ_DONE    UINT32_C(1)
 #define BGFX_NET_READ_FAILED  UINT32_C(2)
 
+#define BGFX_NET_REFUSAL_UNSPECIFIED          UINT32_C(0)  //!< Nothing recorded: no refusal, or a site the fork doesn't patch.
+#define BGFX_NET_REFUSAL_HANDLE_LIMIT         UINT32_C(1)  //!< A `BGFX_CONFIG_MAX_*` handle pool is full.
+#define BGFX_NET_REFUSAL_SHADER_INVALID       UINT32_C(2)  //!< Unreadable or garbled shader binary.
+#define BGFX_NET_REFUSAL_SHADER_VERSION       UINT32_C(3)  //!< Shader built by a shaderc older than binary version 12.
+#define BGFX_NET_REFUSAL_COMPUTE_UNSUPPORTED  UINT32_C(4)  //!< Compute shader on a renderer without compute.
+#define BGFX_NET_REFUSAL_PROGRAM_MISMATCH     UINT32_C(5)  //!< Vertex output doesn't match fragment input, or sampler dimensions differ.
+#define BGFX_NET_REFUSAL_TEXTURE_DATA_INVALID UINT32_C(6)  //!< Texture data bimg can't parse.
+#define BGFX_NET_REFUSAL_TEXTURE_UNSUPPORTED  UINT32_C(7)  //!< Texture size, format or flags the renderer doesn't support.
+#define BGFX_NET_REFUSAL_TEXTURE_MEMORY_SHORT UINT32_C(8)  //!< Texture upload smaller than the texture's storage.
+#define BGFX_NET_REFUSAL_VIDEO_UNSUPPORTED    UINT32_C(9)  //!< No decoder for the codec, or a stream it can't decode.
+#define BGFX_NET_REFUSAL_FRAME_BUFFER_INVALID UINT32_C(10) //!< Attachments `bgfx_is_frame_buffer_valid` refuses.
+#define BGFX_NET_REFUSAL_NAME_INVALID         UINT32_C(11) //!< Uniform name that isn't a valid identifier.
+#define BGFX_NET_REFUSAL_INIT_HEADLESS_SIZE   UINT32_C(12) //!< Headless init given a back buffer size.
+#define BGFX_NET_REFUSAL_INIT_RENDERER_FAILED UINT32_C(13) //!< No renderer initialized.
+#define BGFX_NET_REFUSAL_HANDLE_NOT_LIVE      UINT32_C(14) //!< Read source that isn't live.
+#define BGFX_NET_REFUSAL_READ_NOT_READABLE    UINT32_C(15) //!< Read source created without read back, compute or indirect flags.
+#define BGFX_NET_REFUSAL_READ_OUT_OF_RANGE    UINT32_C(16) //!< Read mip, layer, region or offset outside the source.
+#define BGFX_NET_REFUSAL_READ_CAPACITY        UINT32_C(17) //!< Read destination smaller than the data.
+
 /**
  * Read back one whole mip of one layer, cube face or 3D slice, with every
  * precondition checked in release builds.
@@ -69,5 +88,18 @@ BGFX_C_API uint32_t bgfx_net_due_frame(void);
  * @returns Number of handles written to `_released`.
  */
 BGFX_C_API uint32_t bgfx_net_destroy_frame_buffer(bgfx_frame_buffer_handle_t _handle, bgfx_texture_handle_t* _released, uint32_t _capacity);
+
+/**
+ * Take why bgfx last refused a create, init or `bgfx_net_read_*` call on the
+ * calling thread, and clear it. Nothing is recorded while calls succeed.
+ *
+ * @param[out] _message Receives bgfx's message, NUL-terminated and cut to
+ *   `_capacity`; may be NULL.
+ * @param[in] _capacity Size of `_message` in bytes; 256 always suffices.
+ *
+ * @returns One of `BGFX_NET_REFUSAL_*`; `BGFX_NET_REFUSAL_UNSPECIFIED` when
+ *   nothing was recorded since the last take.
+ */
+BGFX_C_API uint32_t bgfx_net_take_refusal(char* _message, uint32_t _capacity);
 
 #endif // BGFX_NET_H_HEADER_GUARD

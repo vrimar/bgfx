@@ -4,8 +4,58 @@ static_assert(BGFX_NET_READ_PENDING == bgfx::ReadCompletion::Pending);
 static_assert(BGFX_NET_READ_DONE    == bgfx::ReadCompletion::Done);
 static_assert(BGFX_NET_READ_FAILED  == bgfx::ReadCompletion::Failed);
 
+static_assert(BGFX_NET_REFUSAL_UNSPECIFIED          == bgfx::Refusal::Unspecified);
+static_assert(BGFX_NET_REFUSAL_HANDLE_LIMIT         == bgfx::Refusal::HandleLimit);
+static_assert(BGFX_NET_REFUSAL_SHADER_INVALID       == bgfx::Refusal::ShaderInvalid);
+static_assert(BGFX_NET_REFUSAL_SHADER_VERSION       == bgfx::Refusal::ShaderVersion);
+static_assert(BGFX_NET_REFUSAL_COMPUTE_UNSUPPORTED  == bgfx::Refusal::ComputeUnsupported);
+static_assert(BGFX_NET_REFUSAL_PROGRAM_MISMATCH     == bgfx::Refusal::ProgramMismatch);
+static_assert(BGFX_NET_REFUSAL_TEXTURE_DATA_INVALID == bgfx::Refusal::TextureDataInvalid);
+static_assert(BGFX_NET_REFUSAL_TEXTURE_UNSUPPORTED  == bgfx::Refusal::TextureUnsupported);
+static_assert(BGFX_NET_REFUSAL_TEXTURE_MEMORY_SHORT == bgfx::Refusal::TextureMemoryShort);
+static_assert(BGFX_NET_REFUSAL_VIDEO_UNSUPPORTED    == bgfx::Refusal::VideoUnsupported);
+static_assert(BGFX_NET_REFUSAL_FRAME_BUFFER_INVALID == bgfx::Refusal::FrameBufferInvalid);
+static_assert(BGFX_NET_REFUSAL_NAME_INVALID         == bgfx::Refusal::NameInvalid);
+static_assert(BGFX_NET_REFUSAL_INIT_HEADLESS_SIZE   == bgfx::Refusal::InitHeadlessSize);
+static_assert(BGFX_NET_REFUSAL_INIT_RENDERER_FAILED == bgfx::Refusal::InitRendererFailed);
+static_assert(BGFX_NET_REFUSAL_HANDLE_NOT_LIVE      == bgfx::Refusal::HandleNotLive);
+static_assert(BGFX_NET_REFUSAL_READ_NOT_READABLE    == bgfx::Refusal::ReadNotReadable);
+static_assert(BGFX_NET_REFUSAL_READ_OUT_OF_RANGE    == bgfx::Refusal::ReadOutOfRange);
+static_assert(BGFX_NET_REFUSAL_READ_CAPACITY        == bgfx::Refusal::ReadCapacity);
+
 namespace bgfx
 {
+	struct NetRefusalRecord
+	{
+		Refusal::Enum code;
+		char message[256];
+	};
+
+	static BX_THREAD_LOCAL NetRefusalRecord s_netRefusal;
+
+	void netRefuse(Refusal::Enum _code, const char* _format, ...)
+	{
+		s_netRefusal.code = _code;
+
+		va_list argList;
+		va_start(argList, _format);
+		bx::vsnprintf(s_netRefusal.message, BX_COUNTOF(s_netRefusal.message), _format, argList);
+		va_end(argList);
+	}
+
+	void netRefuse(const bx::Error& _err)
+	{
+		const Refusal::Enum code = _err == BGFX_ERROR_TEXTURE_VALIDATION      ? Refusal::TextureUnsupported
+			:                      _err == BGFX_ERROR_FRAME_BUFFER_VALIDATION ? Refusal::FrameBufferInvalid
+			:                      _err == BGFX_ERROR_IDENTIFIER_VALIDATION   ? Refusal::NameInvalid
+			:                      _err == BGFX_ERROR_VIDEO_CODEC_VALIDATION  ? Refusal::VideoUnsupported
+			:                                                                   Refusal::Unspecified
+			;
+
+		s_netRefusal.code = code;
+		bx::strCopy(s_netRefusal.message, BX_COUNTOF(s_netRefusal.message), _err.getMessage() );
+	}
+
 	static uint32_t netDueFrame(const Context& _ctx)
 	{
 		return _ctx.m_submit->m_frameNum + 2;
@@ -21,7 +71,7 @@ namespace bgfx
 		||  !_ctx.m_textureHandle.isValid(_src.handle.idx)
 		||  0 == _ctx.m_textureRef[_src.handle.idx].m_refCount)
 		{
-			BX_TRACE("bgfx_net_read_texture: invalid or destroyed handle, or NULL pointer.");
+			BGFX_NET_REFUSE(Refusal::HandleNotLive, "bgfx_net_read_texture: invalid or destroyed handle, or NULL pointer.");
 			return 0;
 		}
 
@@ -29,13 +79,13 @@ namespace bgfx
 
 		if (!ref.isReadBack() )
 		{
-			BX_TRACE("bgfx_net_read_texture: texture %d isn't BGFX_TEXTURE_READ_BACK.", _src.handle.idx);
+			BGFX_NET_REFUSE(Refusal::ReadNotReadable, "bgfx_net_read_texture: texture %d isn't BGFX_TEXTURE_READ_BACK.", _src.handle.idx);
 			return 0;
 		}
 
 		if (_src.mip >= ref.m_numMips)
 		{
-			BX_TRACE("bgfx_net_read_texture: mip %d is past the texture's %d mips.", _src.mip, ref.m_numMips);
+			BGFX_NET_REFUSE(Refusal::ReadOutOfRange, "bgfx_net_read_texture: mip %d is past the texture's %d mips.", _src.mip, ref.m_numMips);
 			return 0;
 		}
 
@@ -59,7 +109,7 @@ namespace bgfx
 		if (!wholeMip
 		||  _src.z >= numLayers)
 		{
-			BX_TRACE("bgfx_net_read_texture: region doesn't cover one whole %dx%d mip of %d layers or slices.", width, height, numLayers);
+			BGFX_NET_REFUSE(Refusal::ReadOutOfRange, "bgfx_net_read_texture: region doesn't cover one whole %dx%d mip of %d layers or slices.", width, height, numLayers);
 			return 0;
 		}
 
@@ -82,7 +132,7 @@ namespace bgfx
 
 		if (_capacity < needed)
 		{
-			BX_TRACE("bgfx_net_read_texture: capacity %d is smaller than the %" PRIu64 " bytes a mip of texture %d needs.", _capacity, needed, _src.handle.idx);
+			BGFX_NET_REFUSE(Refusal::ReadCapacity, "bgfx_net_read_texture: capacity %d is smaller than the %" PRIu64 " bytes a mip of texture %d needs.", _capacity, needed, _src.handle.idx);
 			return 0;
 		}
 
@@ -136,7 +186,7 @@ namespace bgfx
 		||  NULL == _completion
 		||  !isBufferHandleLive(_ctx, _src.handle) )
 		{
-			BX_TRACE("bgfx_net_read_buffer: invalid handle or NULL pointer.");
+			BGFX_NET_REFUSE(Refusal::HandleNotLive, "bgfx_net_read_buffer: invalid handle or NULL pointer.");
 			return 0;
 		}
 
@@ -144,13 +194,13 @@ namespace bgfx
 
 		if (!isBufferReadable(ref.m_flags) )
 		{
-			BX_TRACE("bgfx_net_read_buffer: buffer %d has no BGFX_BUFFER_COMPUTE_* or BGFX_BUFFER_DRAW_INDIRECT flag.", _src.handle.idx);
+			BGFX_NET_REFUSE(Refusal::ReadNotReadable, "bgfx_net_read_buffer: buffer %d has no BGFX_BUFFER_COMPUTE_* or BGFX_BUFFER_DRAW_INDIRECT flag.", _src.handle.idx);
 			return 0;
 		}
 
 		if (_src.offset > ref.m_size)
 		{
-			BX_TRACE("bgfx_net_read_buffer: offset %d is past the buffer's %d bytes.", _src.offset, ref.m_size);
+			BGFX_NET_REFUSE(Refusal::ReadOutOfRange, "bgfx_net_read_buffer: offset %d is past the buffer's %d bytes.", _src.offset, ref.m_size);
 			return 0;
 		}
 
@@ -158,7 +208,7 @@ namespace bgfx
 
 		if (_capacity < size)
 		{
-			BX_TRACE("bgfx_net_read_buffer: capacity %d is smaller than the %d bytes read.", _capacity, size);
+			BGFX_NET_REFUSE(Refusal::ReadCapacity, "bgfx_net_read_buffer: capacity %d is smaller than the %d bytes read.", _capacity, size);
 			return 0;
 		}
 
@@ -271,4 +321,19 @@ BGFX_C_API uint32_t bgfx_net_destroy_frame_buffer(bgfx_frame_buffer_handle_t _ha
 
 	const bgfx::FrameBufferHandle handle = { _handle.idx };
 	return bgfx::netDestroyFrameBuffer(*bgfx::s_ctx, handle, (bgfx::TextureHandle*)_released, _capacity);
+}
+
+BGFX_C_API uint32_t bgfx_net_take_refusal(char* _message, uint32_t _capacity)
+{
+	bgfx::NetRefusalRecord& record = bgfx::s_netRefusal;
+	const uint32_t code = record.code;
+
+	if (NULL != _message
+	&&  0 != _capacity)
+	{
+		bx::strCopy(_message, int32_t(bx::min<uint32_t>(_capacity, INT32_MAX) ), bgfx::Refusal::Unspecified == code ? "" : record.message);
+	}
+
+	record.code = bgfx::Refusal::Unspecified;
+	return code;
 }

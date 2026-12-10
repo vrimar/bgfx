@@ -2614,7 +2614,7 @@ namespace bgfx
 		&&  0 != _init.swapChain.width
 		&&  0 != _init.swapChain.height)
 		{
-			BX_TRACE("Initializing headless mode, resolution of non-existing backbuffer can't be larger than 0x0!");
+			BGFX_NET_REFUSE(Refusal::InitHeadlessSize, "Initializing headless mode, resolution of non-existing backbuffer can't be larger than 0x0!");
 			return false;
 		}
 
@@ -2714,6 +2714,7 @@ namespace bgfx
 
 		if (!m_rendererInitialized)
 		{
+			BGFX_NET_REFUSE(Refusal::InitRendererFailed, "No renderer initialized.");
 			getCommandBuffer(CommandBuffer::RendererShutdownEnd);
 			frame();
 			frame();
@@ -7134,7 +7135,7 @@ namespace bgfx
 				if (0 == (g_caps.supported & BGFX_CAPS_VIDEO_DECODE)
 				||  0 == g_caps.codecs[init.codec])
 				{
-					BX_WARN(false, "Video codec %d isn't supported by the renderer; video decoder not created.", init.codec);
+					BGFX_NET_REFUSE(Refusal::VideoUnsupported, "Video codec %d isn't supported by the renderer; video decoder not created.", init.codec);
 					release(_mem);
 
 					return BGFX_INVALID_HANDLE;
@@ -7172,7 +7173,7 @@ namespace bgfx
 
 					if (!valid)
 					{
-						BX_WARN(false, "H.264 parameter sets describe a stream the renderer doesn't decode; video decoder not created.");
+						BGFX_NET_REFUSE(Refusal::VideoUnsupported, "H.264 parameter sets describe a stream the renderer doesn't decode; video decoder not created.");
 						release(_mem);
 
 						return BGFX_INVALID_HANDLE;
@@ -7188,6 +7189,7 @@ namespace bgfx
 
 		if (!err.isOk() )
 		{
+			netRefuse(err);
 			if (NULL != _mem)
 			{
 				release(_mem);
@@ -7262,6 +7264,7 @@ namespace bgfx
 
 		if (!err.isOk() )
 		{
+			netRefuse(err);
 			if (NULL != _mem)
 			{
 				release(_mem);
@@ -7312,6 +7315,7 @@ namespace bgfx
 
 		if (!err.isOk() )
 		{
+			netRefuse(err);
 			if (NULL != _mem)
 			{
 				release(_mem);
@@ -7473,7 +7477,7 @@ namespace bgfx
 	{
 		_textureFlags |= _textureFlags&BGFX_TEXTURE_RT_MSAA_MASK ? 0 : BGFX_TEXTURE_RT;
 		TextureHandle th = createTexture2D(_width, _height, false, 1, _format, _textureFlags);
-		return createFrameBuffer(1, &th, true);
+		return netCreateOwningFrameBuffer(th);
 	}
 
 	FrameBufferHandle createFrameBuffer(BackbufferRatio::Enum _ratio, TextureFormat::Enum _format, uint64_t _textureFlags)
@@ -7481,7 +7485,7 @@ namespace bgfx
 		BX_ASSERT(_ratio < BackbufferRatio::Count, "Invalid back buffer ratio.");
 		_textureFlags |= _textureFlags&BGFX_TEXTURE_RT_MSAA_MASK ? 0 : BGFX_TEXTURE_RT;
 		TextureHandle th = createTexture2D(_ratio, false, 1, _format, _textureFlags);
-		return createFrameBuffer(1, &th, true);
+		return netCreateOwningFrameBuffer(th);
 	}
 
 	FrameBufferHandle createFrameBuffer(uint8_t _num, const TextureHandle* _handles, bool _destroyTextures)
