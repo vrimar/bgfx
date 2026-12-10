@@ -338,6 +338,11 @@ BGFX_C_API uint32_t bgfx_net_destroy_frame_buffer(bgfx_frame_buffer_handle_t _ha
 	return bgfx::netDestroyFrameBuffer(*bgfx::s_ctx, handle, (bgfx::TextureHandle*)_released, _capacity);
 }
 
+BGFX_C_API void bgfx_net_release(const bgfx_memory_t* _mem)
+{
+	bgfx::release( (const bgfx::Memory*)_mem);
+}
+
 BGFX_C_API uint32_t bgfx_net_take_refusal(char* _message, uint32_t _capacity)
 {
 	bgfx::NetRefusalRecord& record = bgfx::s_netRefusal;

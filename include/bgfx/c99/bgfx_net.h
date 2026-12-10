@@ -90,6 +90,14 @@ BGFX_C_API uint32_t bgfx_net_due_frame(void);
 BGFX_C_API uint32_t bgfx_net_destroy_frame_buffer(bgfx_frame_buffer_handle_t _handle, bgfx_texture_handle_t* _released, uint32_t _capacity);
 
 /**
+ * Release a memory block that was never handed to bgfx, calling its release
+ * function if it is a reference.
+ *
+ * @param[in] _mem Block from `bgfx_alloc`, `bgfx_copy` or `bgfx_make_ref*`.
+ */
+BGFX_C_API void bgfx_net_release(const bgfx_memory_t* _mem);
+
+/**
  * Take why bgfx last refused a create, init or `bgfx_net_read_*` call on the
  * calling thread, and clear it. Nothing is recorded while calls succeed.
  *
