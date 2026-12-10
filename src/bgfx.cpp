@@ -6387,7 +6387,7 @@ namespace bgfx
 			BGFX_MUTEX_SCOPE(s_ctx->m_resourceApiLock);
 			layoutHandle = s_ctx->findOrCreateVertexLayout(_layout, true);
 		}
-		BX_ASSERT(isValid(layoutHandle), "Failed to allocate vertex layout handle (BGFX_CONFIG_MAX_VERTEX_LAYOUTS, max: %d).", BGFX_CONFIG_MAX_VERTEX_LAYOUTS);
+		BX_WARN(isValid(layoutHandle), "Failed to allocate vertex layout handle (BGFX_CONFIG_MAX_VERTEX_LAYOUTS, max: %d).", BGFX_CONFIG_MAX_VERTEX_LAYOUTS);
 
 		if (!isValid(layoutHandle) )
 		{
