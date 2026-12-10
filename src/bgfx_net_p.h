@@ -50,6 +50,8 @@ namespace bgfx
 
 	void netRefuse(const bx::Error& _err);
 
+	bool netCheckShaderUniforms(const Context& _ctx, const bx::MemoryReader& _reader, uint32_t _magic, uint16_t _count);
+
 	ShaderHandle netRefuseShader(Context& _ctx, ShaderHandle _handle, const UniformHandle* _uniforms, uint16_t _num, const Memory* _mem);
 
 	inline FrameBufferHandle netCreateOwningFrameBuffer(TextureHandle _texture)

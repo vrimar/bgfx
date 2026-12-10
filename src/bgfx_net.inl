@@ -56,6 +56,89 @@ namespace bgfx
 		bx::strCopy(s_netRefusal.message, BX_COUNTOF(s_netRefusal.message), _err.getMessage() );
 	}
 
+	bool netCheckShaderUniforms(const Context& _ctx, const bx::MemoryReader& _reader, uint32_t _magic, uint16_t _count)
+	{
+		bx::MemoryReader reader(_reader.getDataPtr(), uint32_t(_reader.remaining() ) );
+		bx::Error err;
+
+		const uint32_t numFree = _ctx.m_uniformHandle.getMaxHandles() - _ctx.m_uniformHandle.getNumHandles();
+		uint32_t* added = (uint32_t*)BX_STACK_ALLOC(bx::max<uint32_t>(1, bx::min<uint32_t>(_count, numFree) ) * sizeof(uint32_t) );
+		uint32_t numAdded = 0;
+
+		for (uint32_t ii = 0; ii < _count; ++ii)
+		{
+			uint8_t nameSize = 0;
+			bx::read(&reader, nameSize, &err);
+
+			char name[256];
+			bx::read(&reader, &name, nameSize, &err);
+			name[nameSize] = '\0';
+
+			uint8_t type = 0;
+			bx::read(&reader, type, &err);
+			type &= ~kUniformMask;
+
+			readUniformNum(&reader, _magic, &err);
+
+			uint16_t regIndex, regCount;
+			bx::read(&reader, regIndex, &err);
+			bx::read(&reader, regCount, &err);
+
+			if (!isShaderVerLess(_magic, 8) )
+			{
+				uint8_t texComponent, texDimension;
+				bx::read(&reader, texComponent, &err);
+				bx::read(&reader, texDimension, &err);
+			}
+
+			if (!isShaderVerLess(_magic, 10) )
+			{
+				uint16_t texFormat;
+				bx::read(&reader, texFormat, &err);
+			}
+
+			if (!err.isOk() )
+			{
+				BGFX_NET_REFUSE(Refusal::ShaderInvalid, "Corrupted shader binary!");
+				return false;
+			}
+
+			if (PredefinedUniform::Count != nameToPredefinedUniformEnum(name)
+			||  UniformType::End == UniformType::Enum(type) )
+			{
+				continue;
+			}
+
+			bx::Error nameErr;
+			isIdentifierValid(name, &nameErr);
+			if (!nameErr.isOk() )
+			{
+				netRefuse(nameErr);
+				return false;
+			}
+
+			const uint32_t hash = bx::hash<bx::HashMurmur2A>(bx::StringView(name) );
+			bool exists = kInvalidHandle != _ctx.m_uniformHashMap.find(hash);
+			for (uint32_t jj = 0; jj < numAdded && !exists; ++jj)
+			{
+				exists = added[jj] == hash;
+			}
+
+			if (!exists)
+			{
+				if (numAdded == numFree)
+				{
+					BGFX_NET_REFUSE(Refusal::HandleLimit, "Failed to allocate uniform handle.");
+					return false;
+				}
+
+				added[numAdded++] = hash;
+			}
+		}
+
+		return true;
+	}
+
 	ShaderHandle netRefuseShader(Context& _ctx, ShaderHandle _handle, const UniformHandle* _uniforms, uint16_t _num, const Memory* _mem)
 	{
 		for (uint16_t ii = 0; ii < _num; ++ii)

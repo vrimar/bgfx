@@ -7587,6 +7587,12 @@ namespace bgfx
 				return BGFX_INVALID_HANDLE;
 			}
 
+			if (!netCheckShaderUniforms(*this, reader, magic, count) )
+			{
+				release(_mem);
+				return BGFX_INVALID_HANDLE;
+			}
+
 			ShaderHandle handle = { m_shaderHandle.alloc() };
 
 			if (!isValid(handle) )
