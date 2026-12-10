@@ -6389,6 +6389,20 @@ namespace bgfx
 		}
 		BX_ASSERT(isValid(layoutHandle), "Failed to allocate vertex layout handle (BGFX_CONFIG_MAX_VERTEX_LAYOUTS, max: %d).", BGFX_CONFIG_MAX_VERTEX_LAYOUTS);
 
+		if (!isValid(layoutHandle) )
+		{
+			*_tvb =
+			{
+				.data         = NULL,
+				.size         = 0,
+				.startVertex  = 0,
+				.stride       = _layout.m_stride,
+				.handle       = BGFX_INVALID_HANDLE,
+				.layoutHandle = BGFX_INVALID_HANDLE,
+			};
+			return;
+		}
+
 		s_ctx->allocTransientVertexBuffer(_tvb, _num, layoutHandle, _layout.m_stride);
 
 		BX_ASSERT(_num == _tvb->size / _layout.m_stride
@@ -6407,6 +6421,11 @@ namespace bgfx
 		&&  _numIndices  == getAvailTransientIndexBuffer(_numIndices, _index32) )
 		{
 			allocTransientVertexBuffer(_tvb, _numVertices, _layout);
+			if (!isValid(_tvb->layoutHandle) )
+			{
+				return false;
+			}
+
 			allocTransientIndexBuffer(_tib, _numIndices, _index32);
 			return true;
 		}

@@ -17,6 +17,8 @@
 
 namespace bgfx
 {
+	struct Context;
+
 	void release(const Memory* _mem);
 
 	struct Refusal
@@ -47,6 +49,8 @@ namespace bgfx
 	void netRefuse(Refusal::Enum _code, const char* _format, ...);
 
 	void netRefuse(const bx::Error& _err);
+
+	ShaderHandle netRefuseShader(Context& _ctx, ShaderHandle _handle, const UniformHandle* _uniforms, uint16_t _num, const Memory* _mem);
 
 	inline FrameBufferHandle netCreateOwningFrameBuffer(TextureHandle _texture)
 	{

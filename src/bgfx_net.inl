@@ -56,6 +56,21 @@ namespace bgfx
 		bx::strCopy(s_netRefusal.message, BX_COUNTOF(s_netRefusal.message), _err.getMessage() );
 	}
 
+	ShaderHandle netRefuseShader(Context& _ctx, ShaderHandle _handle, const UniformHandle* _uniforms, uint16_t _num, const Memory* _mem)
+	{
+		for (uint16_t ii = 0; ii < _num; ++ii)
+		{
+			_ctx.destroyUniform(_uniforms[ii]);
+		}
+
+		_ctx.m_shaderHashMap.removeByHandle(_handle.idx);
+		_ctx.m_shaderRef.release(_handle.idx);
+		_ctx.m_shaderHandle.free(_handle.idx);
+		release(_mem);
+
+		return BGFX_INVALID_HANDLE;
+	}
+
 	static uint32_t netDueFrame(const Context& _ctx)
 	{
 		return _ctx.m_submit->m_frameNum + 2;

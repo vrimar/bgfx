@@ -6671,13 +6671,19 @@ namespace bgfx
 			&&  0 != (dib.m_flags & BGFX_BUFFER_ALLOW_RESIZE) )
 			{
 				const DynamicIndexBuffer old = dib;
-				m_movedDynamicIndexBuffers.add(old);
 
 				const uint64_t ptr = (0 != (dib.m_flags & BGFX_BUFFER_COMPUTE_READ) )
 					? allocIndexBuffer(_mem->size, dib.m_flags)
 					: allocDynamicIndexBuffer(_mem->size, dib.m_flags)
 					;
 
+				if (ptr == RangeAllocator::kInvalidBlock)
+				{
+					release(_mem);
+					return;
+				}
+
+				m_movedDynamicIndexBuffers.add(old);
 				dib.m_handle.idx = uint16_t(ptr>>32);
 				dib.m_offset     = uint32_t(ptr);
 				dib.m_size       = _mem->size;
@@ -6804,13 +6810,6 @@ namespace bgfx
 		{
 			BGFX_MUTEX_SCOPE(m_resourceApiLock);
 
-			VertexLayoutHandle layoutHandle = findOrCreateVertexLayout(_layout);
-			if (!isValid(layoutHandle) )
-			{
-				BX_TRACE("WARNING: Failed to allocate vertex layout handle (BGFX_CONFIG_MAX_VERTEX_LAYOUTS, max: %d).", BGFX_CONFIG_MAX_VERTEX_LAYOUTS);
-				return BGFX_INVALID_HANDLE;
-			}
-
 			DynamicVertexBufferHandle handle = { m_dynamicVertexBufferHandle.alloc() };
 			if (!isValid(handle) )
 			{
@@ -6840,6 +6839,15 @@ namespace bgfx
 			dvb.m_numVertices   = _num;
 			dvb.m_stride        = _layout.m_stride;
 			dvb.m_flags         = _flags;
+
+			VertexLayoutHandle layoutHandle = findOrCreateVertexLayout(_layout);
+			if (!isValid(layoutHandle) )
+			{
+				BX_TRACE("WARNING: Failed to allocate vertex layout handle (BGFX_CONFIG_MAX_VERTEX_LAYOUTS, max: %d).", BGFX_CONFIG_MAX_VERTEX_LAYOUTS);
+				destroyDynamicVertexBufferInternal(handle);
+				return BGFX_INVALID_HANDLE;
+			}
+
 			m_vertexLayoutRef.add(dvb, layoutHandle, _layout.m_hash);
 
 			return handle;
@@ -6878,7 +6886,6 @@ namespace bgfx
 			&&  0 != (dvb.m_flags & BGFX_BUFFER_ALLOW_RESIZE) )
 			{
 				const DynamicVertexBuffer old = dvb;
-				m_movedDynamicVertexBuffers.add(old);
 
 				const uint32_t size = bx::strideAlign<16>(_mem->size, dvb.m_stride)+dvb.m_stride;
 
@@ -6887,6 +6894,13 @@ namespace bgfx
 					: allocDynamicVertexBuffer(size, dvb.m_flags)
 					;
 
+				if (ptr == RangeAllocator::kInvalidBlock)
+				{
+					release(_mem);
+					return;
+				}
+
+				m_movedDynamicVertexBuffers.add(old);
 				dvb.m_handle.idx  = uint16_t(ptr>>32);
 				dvb.m_offset      = uint32_t(ptr);
 				dvb.m_size        = size;
@@ -7655,6 +7669,11 @@ namespace bgfx
 				&&  UniformType::End != UniformType::Enum(type) )
 				{
 					const UniformHandle uniform = createUniform(name, UniformFreq::Count, UniformType::Enum(type), num);
+					if (!isValid(uniform) )
+					{
+						return netRefuseShader(*this, handle, uniforms, sr.m_num, _mem);
+					}
+
 					uniforms[sr.m_num] = uniform;
 					sr.m_num++;
 
