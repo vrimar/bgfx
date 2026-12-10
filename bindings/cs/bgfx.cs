@@ -4244,8 +4244,7 @@ public static partial class bgfx
 	/// Change a swap chain's size, format or per-surface flags, in place.
 	/// 
 	/// The frame buffer handle stays valid, so nothing that refers to it has to be
-	/// rebuilt. Pass `BGFX_INVALID_HANDLE` to address the window bgfx was
-	/// initialized with.
+	/// rebuilt.
 	/// 
 	/// @attention Availability depends on: `BGFX_CAPS_SWAP_CHAIN`.
 	/// 

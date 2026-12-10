@@ -1945,8 +1945,9 @@ struct SwapChain
 	// `Caps::colorSpace` doesn't have, or the window's surface has no `formatColor`
 	// for, is ignored.
 	ColorSpace colorSpace;
-	// Depth/stencil format, or `TextureFormat::Count` for no depth. Ignored
-	// when `depth` is valid.
+	// Depth/stencil format. `TextureFormat::Count` is no depth in `bgfx::init`,
+	// and the main window's depth format everywhere else. Ignored when `depth`
+	// is valid.
 	TextureFormat formatDepthStencil;
 	// Depth attachment. Must be created with `BGFX_TEXTURE_RT`, and match the
 	// swap chain width, height and sample count. When invalid, bgfx creates and
@@ -3191,8 +3192,7 @@ extern fn FrameBufferHandle create_frame_buffer_from_swap_chain(SwapChain* _desc
 // Change a swap chain's size, format or per-surface flags, in place.
 // 
 // The frame buffer handle stays valid, so nothing that refers to it has to be
-// rebuilt. Pass `BGFX_INVALID_HANDLE` to address the window bgfx was
-// initialized with.
+// rebuilt.
 // 
 // @attention Availability depends on: `BGFX_CAPS_SWAP_CHAIN`.
 // 

@@ -1478,8 +1478,9 @@ class SwapChain(ctypes.Structure):
 	# `Caps::colorSpace` doesn't have, or the window's surface has no `formatColor`
 	# for, is ignored.
 	colorSpace: int
-	# Depth/stencil format, or `TextureFormat::Count` for no depth. Ignored
-	# when `depth` is valid.
+	# Depth/stencil format. `TextureFormat::Count` is no depth in `bgfx::init`,
+	# and the main window's depth format everywhere else. Ignored when `depth`
+	# is valid.
 	formatDepthStencil: int
 	# Depth attachment. Must be created with `BGFX_TEXTURE_RT`, and match the
 	# swap chain width, height and sample count. When invalid, bgfx creates and
@@ -2597,8 +2598,7 @@ def bgfx_create_frame_buffer_from_swap_chain(_desc: Optional[Union[SwapChain, _P
 # Change a swap chain's size, format or per-surface flags, in place.
 # 
 # The frame buffer handle stays valid, so nothing that refers to it has to be
-# rebuilt. Pass `BGFX_INVALID_HANDLE` to address the window bgfx was
-# initialized with.
+# rebuilt.
 # 
 # @attention Availability depends on: `BGFX_CAPS_SWAP_CHAIN`.
 # 

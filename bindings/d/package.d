@@ -1427,8 +1427,9 @@ extern(C++, "bgfx") struct SwapChain{
 	ColorSpace colorSpace;
 	
 	/**
-	Depth/stencil format, or `TextureFormat::Count` for no depth. Ignored
-	when `depth` is valid.
+	Depth/stencil format. `TextureFormat::Count` is no depth in `bgfx::init`,
+	and the main window's depth format everywhere else. Ignored when `depth`
+	is valid.
 	*/
 	TextureFormat formatDepthStencil;
 	
@@ -3658,8 +3659,7 @@ mixin(joinFnBinds((){
 		* Change a swap chain's size, format or per-surface flags, in place.
 		* 
 		* The frame buffer handle stays valid, so nothing that refers to it has to be
-		* rebuilt. Pass `BGFX_INVALID_HANDLE` to address the window bgfx was
-		* initialized with.
+		* rebuilt.
 		* 
 		* Attention: Availability depends on: `BGFX_CAPS_SWAP_CHAIN`.
 		* 

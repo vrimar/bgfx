@@ -780,8 +780,9 @@ namespace bgfx
 		                                        ///  macOS and iOS the display's own, not color managed). A color space
 		                                        ///  `Caps::colorSpace` doesn't have, or the window's surface has no `formatColor`
 		                                        ///  for, is ignored.
-		TextureFormat::Enum formatDepthStencil; //!< Depth/stencil format, or `TextureFormat::Count` for no depth. Ignored
-		                                        ///  when `depth` is valid.
+		TextureFormat::Enum formatDepthStencil; //!< Depth/stencil format. `TextureFormat::Count` is no depth in `bgfx::init`,
+		                                        ///  and the main window's depth format everywhere else. Ignored when `depth`
+		                                        ///  is valid.
 		TextureHandle depth;                    //!< Depth attachment. Must be created with `BGFX_TEXTURE_RT`, and match the
 		                                        ///  swap chain width, height and sample count. When invalid, bgfx creates and
 		                                        ///  owns a depth surface per `formatDepthStencil`. A texture supplied here is
@@ -3993,8 +3994,7 @@ namespace bgfx
 	/// Change a swap chain's size, format or per-surface flags, in place.
 	///
 	/// The frame buffer handle stays valid, so nothing that refers to it has to be
-	/// rebuilt. Pass `BGFX_INVALID_HANDLE` to address the window bgfx was
-	/// initialized with.
+	/// rebuilt.
 	///
 	/// @param[in] _handle Window frame buffer handle. The window bgfx was initialized
 	///   with is not addressed here; it is `bgfx::reset`'s swap chain.

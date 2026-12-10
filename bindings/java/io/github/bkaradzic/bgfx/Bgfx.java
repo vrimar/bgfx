@@ -1849,8 +1849,7 @@ public final class Bgfx {
 	 * Change a swap chain's size, format or per-surface flags, in place.
 	 * <p>
 	 * The frame buffer handle stays valid, so nothing that refers to it has to be
-	 * rebuilt. Pass {@code BGFX_INVALID_HANDLE} to address the window bgfx was
-	 * initialized with.
+	 * rebuilt.
 	 * <p>
 	 * <strong>Attention:</strong> Availability depends on: {@code BGFX_CAPS_SWAP_CHAIN}.
 	 * @param _handle Window frame buffer handle. The window bgfx was initialized with is not addressed here; it is {@code reset}'s swap chain.
@@ -8303,8 +8302,9 @@ public final class Bgfx {
 		}
 
 		/**
-		 * Depth/stencil format, or {@code TextureFormat.COUNT} for no depth. Ignored
-		 * when {@code depth} is valid.
+		 * Depth/stencil format. {@code TextureFormat.COUNT} is no depth in {@code init},
+		 * and the main window's depth format everywhere else. Ignored when {@code depth}
+		 * is valid.
 		 * @return the field value
 		 */
 		public TextureFormat formatDepthStencil() {
