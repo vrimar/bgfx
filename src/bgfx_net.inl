@@ -179,6 +179,54 @@ namespace bgfx
 		return netDueFrame(_ctx);
 	}
 
+	static uint32_t netDestroyFrameBuffer(Context& _ctx, FrameBufferHandle _handle, TextureHandle* _released, uint32_t _capacity)
+	{
+		BGFX_MUTEX_SCOPE(_ctx.m_resourceApiLock);
+
+		if (!isValid(_handle)
+		||  !_ctx.m_frameBufferHandle.isValid(_handle.idx)
+		||  _ctx.m_submit->m_freeFrameBuffer.isQueued(_handle) )
+		{
+			BX_TRACE("bgfx_net_destroy_frame_buffer: invalid or destroyed handle.");
+			return 0;
+		}
+
+		TextureHandle attached[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
+		uint32_t numAttached = 0;
+
+		const FrameBufferRef& fbr = _ctx.m_frameBufferRef[_handle.idx];
+		if (!fbr.m_window)
+		{
+			for (uint32_t ii = 0; ii < BX_COUNTOF(fbr.un.m_th); ++ii)
+			{
+				const TextureHandle th = fbr.un.m_th[ii];
+				bool listed = !isValid(th);
+				for (uint32_t jj = 0; jj < numAttached && !listed; ++jj)
+				{
+					listed = attached[jj].idx == th.idx;
+				}
+
+				if (!listed)
+				{
+					attached[numAttached++] = th;
+				}
+			}
+		}
+
+		_ctx.destroyFrameBuffer(_handle);
+
+		uint32_t numReleased = 0;
+		for (uint32_t ii = 0; ii < numAttached && numReleased < _capacity; ++ii)
+		{
+			if (0 == _ctx.m_textureRef[attached[ii].idx].m_refCount)
+			{
+				_released[numReleased++] = attached[ii];
+			}
+		}
+
+		return numReleased;
+	}
+
 } // namespace bgfx
 
 BGFX_C_API uint32_t bgfx_net_read_texture(const bgfx_texture_region_t* _src, void* _data, uint32_t _capacity, uint32_t* _completion)
@@ -212,4 +260,15 @@ BGFX_C_API uint32_t bgfx_net_due_frame(void)
 
 	BGFX_MUTEX_SCOPE(bgfx::s_ctx->m_resourceApiLock);
 	return bgfx::netDueFrame(*bgfx::s_ctx);
+}
+
+BGFX_C_API uint32_t bgfx_net_destroy_frame_buffer(bgfx_frame_buffer_handle_t _handle, bgfx_texture_handle_t* _released, uint32_t _capacity)
+{
+	if (NULL == bgfx::s_ctx)
+	{
+		return 0;
+	}
+
+	const bgfx::FrameBufferHandle handle = { _handle.idx };
+	return bgfx::netDestroyFrameBuffer(*bgfx::s_ctx, handle, (bgfx::TextureHandle*)_released, _capacity);
 }

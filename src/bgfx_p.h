@@ -7877,7 +7877,8 @@ namespace bgfx
 				}
 			}
 
-			if (_destroyShaders)
+			if (_destroyShaders
+			&&  isValid(handle) )
 			{
 				shaderTakeOwnership(_vsh);
 				shaderTakeOwnership(_fsh);
@@ -7929,7 +7930,8 @@ namespace bgfx
 				}
 			}
 
-			if (_destroyShader)
+			if (_destroyShader
+			&&  isValid(handle) )
 			{
 				shaderTakeOwnership(_vsh);
 			}
@@ -8511,7 +8513,8 @@ namespace bgfx
 				cmdbuf.write(_attachment, sizeof(Attachment) * _num);
 			}
 
-			if (_destroyTextures)
+			if (_destroyTextures
+			&&  isValid(handle) )
 			{
 				for (uint32_t ii = 0; ii < _num; ++ii)
 				{

@@ -54,4 +54,20 @@ BGFX_C_API uint32_t bgfx_net_read_buffer(const bgfx_buffer_region_t* _src, void*
  */
 BGFX_C_API uint32_t bgfx_net_due_frame(void);
 
+/**
+ * Destroy a frame buffer and report which of its textures went with it: those
+ * whose last reference it held, because it owned them or every other holder
+ * had let go.
+ *
+ * Refused, returning 0 and destroying nothing, when the handle isn't live.
+ *
+ * @param[in] _handle Frame buffer handle.
+ * @param[out] _released Textures destroyed with the frame buffer.
+ * @param[in] _capacity Number of handles `_released` holds;
+ *   `BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS` always suffices.
+ *
+ * @returns Number of handles written to `_released`.
+ */
+BGFX_C_API uint32_t bgfx_net_destroy_frame_buffer(bgfx_frame_buffer_handle_t _handle, bgfx_texture_handle_t* _released, uint32_t _capacity);
+
 #endif // BGFX_NET_H_HEADER_GUARD
