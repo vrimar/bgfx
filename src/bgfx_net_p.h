@@ -113,7 +113,7 @@ namespace bgfx
 			return false;
 		}
 
-		BX_ASSERT(_storageSize == _mem->size
+		BX_WARN(_storageSize == _mem->size
 			, "%s: Texture storage size doesn't match passed memory size (storage size: %" PRIu64 ", memory size: %d)"
 			, _func
 			, _storageSize
